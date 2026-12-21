@@ -27,6 +27,7 @@ Usage:
 
 import argparse
 import hashlib
+import importlib
 import re
 import shutil
 import subprocess
@@ -52,6 +53,7 @@ PARITY_ROOT = OUTPUT_ROOT / "parity"
 R_BUGS = REPO_DIR / "docs" / "r_bugs.md"
 REFERENCE_DIR = REPO_DIR / "tests" / "data" / "r_reference"
 DISTRIBUTIONS_PHASE = 2
+CALIBRATION_PHASE = 3
 
 TITLE_FONT = Font(bold=True, size=14, color="00008F")
 HEADER_FONT = Font(bold=True, color="FFFFFF")
@@ -133,10 +135,11 @@ def markdown_tables(path):
 
 
 def r_bug_rows():
-    """(documented bugs keyed by ID, other defects) from docs/r_bugs.md."""
+    """(header, documented bugs keyed by ID, defect header, {phase id: other defects}) from docs/r_bugs.md."""
     tables = markdown_tables(R_BUGS)
     bugs = {row[0]: row for row in tables[0][1:]}
-    return tables[0][0], bugs, tables[1][0], tables[1][1:]
+    defects = {DISTRIBUTIONS_PHASE: tables[1][1:], CALIBRATION_PHASE: tables[2][1:]}
+    return tables[0][0], bugs, tables[1][0], defects
 
 
 def reference_files(subfolder=None):
@@ -146,8 +149,15 @@ def reference_files(subfolder=None):
 
 # ------------------------------------------------------------------------------------ R comparison
 
-def latest_comparison():
-    folders = sorted(PARITY_ROOT.glob("distributions_*/distributions_r_vs_python.xlsx"))
+# Large R vs Python comparisons run for a phase: (tool module, report pattern in PARITY_ROOT, unit)
+COMPARISONS = {
+    DISTRIBUTIONS_PHASE: ("compare_distributions_with_r", "distributions_*/distributions_r_vs_python.xlsx", "values"),
+    CALIBRATION_PHASE: ("compare_calibration_with_r", "calibration_*/calibration_r_vs_python.xlsx", "fits"),
+}
+
+
+def latest_comparison(pattern):
+    folders = sorted(PARITY_ROOT.glob(pattern))
     return folders[-1] if folders else None
 
 
@@ -164,18 +174,18 @@ def comparison_counts(path):
     return counts, python_checks
 
 
-def distributions_comparison(phase_dir, skip_r):
-    """Run (or reuse) the large R vs Python comparison; returns (folder copied in the package, counts, checks, note)."""
+def r_comparison(phase, phase_dir, skip_r):
+    """Run (or reuse) the large R vs Python comparison of a phase; returns (report, counts, checks, note)."""
+    module_name, pattern, _ = COMPARISONS[phase["id"]]
     if not skip_r and shutil.which("Rscript"):
-        import compare_distributions_with_r as comparison
-
-        print("\n=== Phase 2: running the large R vs Python comparison of the distributions ===")
-        path, _, _ = comparison.run_comparison(output=phase_dir)
+        comparison = importlib.import_module(module_name)
+        print(f"\n=== Phase {phase['id']}: running the large R vs Python comparison ({phase['name']}) ===")
+        path = comparison.run_comparison(output=phase_dir)[0]
         note = "run while building this package"
     else:
-        source = latest_comparison()
+        source = latest_comparison(pattern)
         if source is None:
-            return None, {}, None, "no R comparison available: run tools/compare_distributions_with_r.py"
+            return None, {}, None, f"no R comparison available: run tools/{module_name}.py"
         path = phase_dir / source.parent.name / source.name
         shutil.copytree(source.parent, path.parent)
         note = f"copied from {source.parent} (R not run: {'--skip-r' if skip_r else 'Rscript not found'})"
@@ -256,10 +266,10 @@ def write_phase_workbook(path, phase, tests, checks, environment, extra):
     sheet["A1"].font = Font(bold=True)
     bug_rows = [bugs[bug_id] for bug_id in phase["bugs"] if bug_id in bugs]
     next_row = write_table(sheet, 2, bug_header, bug_rows or [["none"] + [""] * (len(bug_header) - 1)])
-    if phase["id"] == DISTRIBUTIONS_PHASE:
-        sheet.cell(next_row, 1, "Other defects of the R distributions (no or negligible effect on the R results)").font = \
-            Font(bold=True)
-        write_table(sheet, next_row + 1, defect_header, defects)
+    if phase["id"] in defects:
+        sheet.cell(next_row, 1, f"Other defects of the R tool found in this phase ({phase['name'].lower()}; "
+                                "docs/r_bugs.md)").font = Font(bold=True)
+        write_table(sheet, next_row + 1, defect_header, defects[phase["id"]])
     size_columns(sheet, {"A": 25, "B": 35, "C": 60, "D": 55, "E": 40})
 
     if extra.get("reference_files"):
@@ -368,8 +378,8 @@ def write_summary_docx(path, title, results, counts, environment):
     run.font.color.rgb = RGBColor(0x00, 0x61, 0x00) if proven else RGBColor(0x9C, 0x00, 0x06)
     document.add_paragraph(
         "A phase is PROVEN when every test of the phase passes"
-        " and, for the distributions, when the large comparison with the R tool has no unexplained"
-        " difference and every Python value equals the exact value. The full detail of each test (purpose,"
+        " and, for the distributions and the calibration, when the large comparison with the R tool has no"
+        " unexplained difference (and, for the distributions, every Python value equals the exact value). The full detail of each test (purpose,"
         " source, expected result, every recorded check) is in the Excel workbook of the phase.")
 
     document.add_heading("Results by phase", level=1)
@@ -399,11 +409,15 @@ def write_summary_docx(path, title, results, counts, environment):
         _docx_table(document, ["R file", "R element", "Python counterpart", "Status", "Evidence tests"],
                     [[row[0], row[1], row[2], row[3], row[5]] for row in phase["r_coverage"]],
                     widths=[4, 7, 7, 3, 5])
+        _, bugs, _, defects = r_bug_rows()
         if phase["bugs"]:
-            _, bugs, _, _ = r_bug_rows()
             document.add_heading("R bugs fixed", level=2)
             _docx_table(document, ["ID", "R source", "Bug", "Impact on R results"],
                         [bugs[b][:4] for b in phase["bugs"] if b in bugs], widths=[2, 4, 10, 10])
+        if defects.get(phase["id"]):
+            document.add_heading("Other defects of the R tool", level=2)
+            _docx_table(document, ["R source", "Defect", "Effect on the R results", "Python"],
+                        defects[phase["id"]], widths=[4, 9, 7, 6])
     document.add_paragraph("Generated by tools/build_evidence_package.py.").runs[0].italic = True
     document.save(path)
 
@@ -447,23 +461,27 @@ def build_package(phase_ids, skip_r, output_root=EVIDENCE_ROOT):
             extra["reference_files"] = reference_files()
         if phase["id"] == DISTRIBUTIONS_PHASE:
             extra["reference_files"] = reference_files("distributions")
-            path, status_counts, python_checks, note = distributions_comparison(phase_dir, skip_r)
+        if phase["id"] == CALIBRATION_PHASE:
+            extra["reference_files"] = reference_files("calibration")
+        if phase["id"] in COMPARISONS:
+            unit = COMPARISONS[phase["id"]][2]
+            path, status_counts, python_checks, note = r_comparison(phase, phase_dir, skip_r)
             if path is None:
                 comparison_ok = False
                 extra["summary_items"].append(("Large R vs Python comparison", note))
             else:
                 unexplained = status_counts.get("UNEXPLAINED", 0)
-                comparison_ok = unexplained == 0 and python_checks == 0
+                comparison_ok = unexplained == 0 and not python_checks
                 total = sum(status_counts.values())
                 details = ", ".join(f"{name} {count:,}" for name, count in status_counts.items() if count)
+                exact = "" if python_checks is None else f", Python not equal to the exact value {python_checks}"
                 extra["summary_items"] += [
-                    ("Large R vs Python comparison", f"{total:,} comparisons, UNEXPLAINED {unexplained}, Python not "
-                                                     f"equal to the exact value {python_checks} ({note})"),
+                    ("Large R vs Python comparison", f"{total:,} {unit}, UNEXPLAINED {unexplained}{exact} ({note})"),
                     ("Comparison statuses", details),
                     ("Comparison report", str(path.relative_to(phase_dir))),
                 ]
                 extra["readme_items"].append(
-                    f"- `{path.relative_to(phase_dir)}`: large R vs Python comparison ({total:,} values, statuses "
+                    f"- `{path.relative_to(phase_dir)}`: large R vs Python comparison ({total:,} {unit}, statuses "
                     "explained in its sheet Status definitions) and the inputs given to R")
             tests_ok = tests_ok and comparison_ok
 

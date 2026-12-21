@@ -1,7 +1,8 @@
-"""Run orchestration: read and check the inputs of every peril, then process them.
+"""Run orchestration: read and check the inputs of every peril, then calibrate them.
 
-A peril with an input error is reported and skipped; the other perils go on.
-Calibration, simulation and outputs are plugged in by the next migration phases.
+A peril with an input error, or whose chosen severity law cannot be fitted, is reported
+and skipped; the other perils go on. Simulation and outputs are plugged in by the next
+migration phases.
 """
 
 import csv
@@ -10,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from multiline import __version__
+from multiline.calibration import calibrate_peril, describe_lob
 from multiline.checks import peril_status
 from multiline.inputs import LEGACY_USER_CHOICE, MISS_FACTORS_FILE, load_perils, read_parameters, read_run_settings
 from multiline.issues import IssueLog
@@ -120,6 +122,23 @@ def _run(inputs_dir, output_dir):
         detail = f"{len(peril.lobs)} LoB(s), {peril.input_format} format" if peril else "skipped"
         logger.info(f"- {name}: {status} ({detail}, {len(log.errors)} error(s), {len(log.warnings)} warning(s))")
         log_issues(logger, name, log)
+
+    calibrations = {}
+    checked = [name for name, (peril, log) in perils.items() if peril_status(peril, log) != "ERROR"]
+    if checked:
+        logger.info("")
+        logger.info(f"Calibrating {len(checked)} peril(s)")
+    for name in checked:
+        peril, log = perils[name]
+        calibration_log = IssueLog()
+        calibrations[name] = calibrate_peril(peril, calibration_log)
+        frequency = calibrations[name].frequency
+        logger.info(f"- {name}: {frequency.distribution} frequency (mean {frequency.mean:g}, "
+                    f"variance {frequency.variance:g})")
+        for lob in calibrations[name].lobs.values():
+            logger.info(f"    {describe_lob(lob)}")
+        log_issues(logger, name, calibration_log)
+        log.extend(calibration_log)
     write_issues(output_dir / CHECKS_FILE, run_log, perils)
 
     valid = [name for name, (peril, log) in perils.items() if peril_status(peril, log) != "ERROR"]
@@ -130,8 +149,8 @@ def _run(inputs_dir, output_dir):
         logger.info(f"  {name:<30} {peril_status(peril, log)}")
     logger.info(f"Input checks written to {output_dir / CHECKS_FILE}")
     if failed:
-        logger.error(f"{len(failed)} peril(s) with input errors were skipped: {', '.join(failed)}")
+        logger.error(f"{len(failed)} peril(s) with errors were skipped: {', '.join(failed)}")
     if run_log.has_errors:
         logger.error(f"{len(run_log.errors)} error(s) in parameters.xlsx: see above or in {CHECKS_FILE}")
-    logger.warning("Calibration and simulation are not implemented yet (migration phase 1).")
+    logger.warning("Simulation and outputs are not implemented yet (migration phase 3).")
     return 1 if failed or run_log.has_errors else 0

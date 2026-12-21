@@ -3,6 +3,7 @@
 import unittest
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from tests.evidence import TraceableTestCase
@@ -96,6 +97,38 @@ class TestReferenceExtracts(TraceableTestCase):
         self.check_equal("frequency cases", frequency["case"].nunique(), 4)
         oep = pd.read_csv(folder / "oep.csv")
         self.check_equal("OEP losses", int((oep["function"] == "loss").sum()), 4 * 16 * 6)
+
+    def test_calibration_reference_is_complete(self):
+        """[REF-004] The frozen R calibration reference covers every fit path
+
+        Purpose: the calibration parity tests (CAL-001, CAL-003, BUG-005) must run on cases
+            that exercise every path of the R fitting functions; a truncated reference would
+            reduce the coverage silently.
+        Source: tests/data/r_reference/calibration/, written by tools/dump_r_calibration.py
+            (R files 2-fit_scenarios_poisson.R, 2-fit_scenarios_negbin.R, optim()).
+        Expected: 240 cases (5 Poisson and 5 Negative Binomial frequencies), 960 fits of the
+            4 laws, R failures present (Pareto RT with Loss2 = PML), feasible and infeasible
+            scenarios; optim.csv holds 11 Nelder-Mead cases (3 with R's default abstol) including the evaluation limit
+            (convergence code 1).
+        """
+        folder = REFERENCE_DIR / "calibration"
+        cases = pd.read_csv(folder / "cases.csv", dtype=str)
+        fits = pd.read_csv(folder / "r_fits.csv", dtype=str, keep_default_na=False)
+        optim = pd.read_csv(folder / "optim.csv")
+        self.check_equal("cases", len(cases), 240)
+        self.check_equal("frequency cases per law", cases.groupby("frequency")["frequency case"].nunique().to_dict(),
+                         {"NegBin": 5, "Poisson": 5})
+        self.check_equal("fits", len(fits), 960)
+        self.check_equal("laws", sorted(fits["law"].unique()),
+                         ["Generalized Pareto", "Lognormal", "Pareto Right Truncated", "Weibull"])
+        self.check_true("R failures present", (fits["status"] == "ERROR").sum() > 0,
+                        f"{(fits['status'] == 'ERROR').sum()} failures")
+        rp1 = cases["rp1"].map(float.fromhex)
+        self.check_true("feasible and infeasible scenarios", rp1.min() <= 2.0 and rp1.max() >= 250.0,
+                        f"RP1 from {rp1.min()} to {rp1.max()}")
+        self.check_equal("optim cases", len(optim), 11)
+        self.check_equal("optim abstol values", sorted(optim["abstol"].unique()), [-np.inf, 1e-10])
+        self.check_equal("optim convergence codes", sorted(optim["convergence"].unique()), [0, 1])
 
 
 if __name__ == "__main__":

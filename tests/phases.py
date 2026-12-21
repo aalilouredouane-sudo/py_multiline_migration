@@ -143,6 +143,67 @@ PHASES = [
         ],
         "bugs": ["BUG-002", "BUG-003", "BUG-004"],
     },
+    {
+        "id": 3,
+        "name": "Calibration",
+        "scope": (
+            "Calibration of each LoB: thinned frequency, fit of the four laws (Lognormal, Weibull, "
+            "Generalized Pareto, Pareto right truncated) on the two OEP scenarios with the R algorithms "
+            "(closed forms, Newton on the GPD shape, Nelder-Mead ported bit for bit from R's optim), "
+            "fitting errors as in R, law chosen in Distributions_LoB.csv, custom LoBs with their table. "
+            "Failures, scenario gaps and laws unable to reach the PML reported per LoB. Compared with R on "
+            "28,800 fits."
+        ),
+        "python": ["multiline/calibration.py", "multiline/optimize.py", "multiline/pipeline.py (calibration step)",
+                   "tools/r_eval_calibration.R", "tools/compare_calibration_with_r.py", "tools/dump_r_calibration.py",
+                   "tools/dump_r_optim.R"],
+        "tests": _ids("CAL", range(1, 11)) + ["PAR-002", "REF-004"] + _ids("BUG", [5, 6]),
+        "r_coverage": [
+            ("R base, optim()", "Nelder-Mead (src/appl/optim.c, nmmin)", "optimize.nelder_mead", "Migrated",
+             "bit-for-bit port", "CAL-001"),
+            ("2-fit_scenarios_poisson.R", "fit.scenariosOEP.FPoisson.LogNormal / Weibull / ParetoRT / GPareto",
+             "calibration.fit_poisson_*", "Migrated", "closed forms, Newton, Nelder-Mead fallbacks",
+             "CAL-002, CAL-003, CAL-004, CAL-005"),
+            ("2-fit_scenarios_negbin.R", "fit.scenariosOEP.BinNeg.LogNormal / Weibull / ParetoRT / GPareto, "
+                                         "BN.OEP.Compute",
+             "calibration.fit_negbin_*", "Migrated", "", "CAL-002, CAL-003, CAL-004"),
+            ("2-fit_scenarios_negbin.R", "fit.scenariosOEP.BinNeg.GPareto: 3-value Nelder-Mead start",
+             "2-value start", "Fixed", "BUG-005 (no effect: only reached by infeasible scenarios)", "BUG-005"),
+            ("2-fit_scenarios_*.R", "search_xi (Newton on the GPD shape)", "calibration._search_xi", "Migrated",
+             "", "CAL-003, CAL-004, CAL-010"),
+            ("2-fit_scenarios_*.R", "fitting error (squared return period gaps)", "FitResult.error", "Migrated",
+             "kept for display; scenarios judged on the OEP losses (the R error is meaningless for a GPD ending "
+             "just above Loss2)", "CAL-005, CAL-010"),
+            ("2-fit_scenarios.R", "driver: thinned frequency, 4 fits per LoB, fitting errors, failed fits dropped",
+             "calibration.calibrate_lob / calibrate_peril", "Migrated", "failures kept with their reason",
+             "CAL-002, CAL-006"),
+            ("PS6_multiline_main_eframe_Local.R", "choice of the law per LoB (grep on the model name)",
+             "calibrate_lob (law of the LoB, by name)", "Fixed", "BUG-001; a failed chosen law stops the peril "
+                                                                 "with a message (R crashed)", "CAL-007, BUG-001"),
+            ("-", "warning when the chosen law misses the scenarios", "CAL-SCENARIO-GAP", "Replaced",
+             "new (R showed only the fitting error)", "CAL-008"),
+            ("-", "warning when the chosen law cannot reach the PML", "CAL-BOUNDED-LAW", "Replaced",
+             "new (R said nothing)", "CAL-010"),
+            ("2-fit_custom.R", "custom LoB: percentile table, thinned frequency", "calibrate_lob (Custom)",
+             "Migrated", "", "CAL-009"),
+            ("PS6_multiline_main_eframe_Local.R", "customs_action loop over all LoBs", "LoBs handled by name", "Fixed",
+             "BUG-006", "BUG-006"),
+            ("2-fit_custom.R", "set.seed(Target.year) in the custom loop", "-", "Dropped (decision)",
+             "seed fixed once for the simulation (phase 4)", "-"),
+            ("2-fit_scenarios.R", "fitting_errors.csv, option_choices.csv, Severity_<LoB>.csv (write.distr)", "-",
+             "Planned (phase 5)", "outputs", "-"),
+            ("2-scenarios_graphicalfunctions.R", "trace.scenarios, trace.fitted.models", "-", "Planned (phase 6)",
+             "report", "-"),
+            ("0-fit_scenarios.R, 0-fit_custom.R", "AoC N-1 calibration", "-", "Planned (post-migration)",
+             "AoC / YoY topic", "-"),
+            ("2-fit_scenarios_poisson.R", "fit.scenariosOEP.LPoisson.* (frequency fitted with the severity), "
+                                          "fit.scenariosOEP.FPoisson.Custom",
+             "-", "Dropped (dead code)", "never called by the R tool", "-"),
+            ("2-fit_scenarios_negbin.R", "fit.scenariosOEP.BinNeg.Custom", "-", "Dropped (dead code)",
+             "never called (commented out in 2-fit_scenarios.R)", "-"),
+        ],
+        "bugs": ["BUG-005", "BUG-006"],
+    },
 ]
 
 

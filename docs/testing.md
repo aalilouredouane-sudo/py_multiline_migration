@@ -8,7 +8,7 @@ migration document can list the evidence that the Python tool works.
 Tests derive from `tests.evidence.TraceableTestCase` and start their docstring with:
 
 ```
-[SEV-004] Weibull fit passes through both scenario points
+[CAL-004] Weibull fit passes through both scenario points
 
 Purpose: what the test demonstrates.
 Source: where the expected value comes from (R reference file, analytical formula,
@@ -32,7 +32,7 @@ identifier is used twice.
 | `CHK` | input checks (blocking errors and warnings) |
 | `DST` | probability distributions |
 | `FRQ` | frequency calibration |
-| `SEV` | severity calibration |
+| `CAL` | severity calibration (fits on the scenarios, Nelder-Mead) |
 | `SIM` | simulation |
 | `DWN` | downsizing |
 | `OUT` | output files (catfile, CSV) |
@@ -71,6 +71,10 @@ cases, without needing R at test time:
 4. `Rscript tools/dump_r_distributions.R <R tool>/02_functions/0-DistributionS4.R
    tests/data/r_reference/distributions` evaluates the R distribution functions (quantile,
    cdf, moments, ReMetrica parameters, generating functions, OEP) on a fixed grid of cases.
+5. `python3 tools/dump_r_calibration.py` fits the four laws with the R functions on 240
+   scenario cases (`r_fits.csv`, inputs in `cases.csv`) and runs R's `optim` on 11
+   Nelder-Mead test functions (`optim.csv`, `tools/dump_r_optim.R`), into
+   `tests/data/r_reference/calibration/`.
 
 ## Large comparisons with R (Excel reports)
 
@@ -89,6 +93,16 @@ distributions_r_vs_python.xlsx`:
 
 Requires R (`Rscript`) and the Python package `mpmath`.
 
+`tools/compare_calibration_with_r.py` does the same for the severity calibration: 7,200
+scenario cases (10 Poisson and Negative Binomial frequencies, RP1 from 1.02 times the
+smallest feasible return period to 1,000, a range of RP2/RP1, Loss1/threshold,
+Loss2/Loss1 and PML/Loss2) × 4 laws = 28,800 fits, written to
+`../o_py_multiline_migration/parity/calibration_<timestamp>/calibration_r_vs_python.xlsx`
+(sheets Summary, Status definitions, Fits with the fitted return periods, Python
+corrections, Cases). The Python port is run exactly as R; the fits that Python changes on
+purpose (BUG-005) are listed with their effect. Every difference must fall in a documented
+status, otherwise it is UNEXPLAINED and the tool exits with code 1.
+
 ## Evidence package per phase
 
 `tools/build_evidence_package.py` runs the whole suite once and writes
@@ -100,11 +114,12 @@ Requires R (`Rscript`) and the Python package `mpmath`.
 | `evidence_index.xlsx` | sheet Phases (verdict per phase), sheet Tests (every test with its phase) |
 | `phase_<N>_<name>/phase_<N>_evidence.xlsx` | sheets Summary, Tests, Evidence (every recorded check), R coverage, R bugs, Reference data (frozen R results with SHA-256) |
 | `phase_<N>_<name>/phase_<N>_test_results.docx` | Word summary of the phase |
-| `phase_2_distributions/distributions_<ts>/` | large R vs Python comparison, run while building the package (`--skip-r` reuses the latest one) |
+| `phase_2_distributions/distributions_<ts>/`, `phase_3_calibration/calibration_<ts>/` | large R vs Python comparisons, run while building the package (`--skip-r` reuses the latest ones) |
 | `full_test_run/` | report of the whole run and test catalogue |
 
-A phase is **PROVEN** when all its tests pass and, for the distributions, the comparison
-with R has no UNEXPLAINED difference and every Python value equals the exact value.
+A phase is **PROVEN** when all its tests pass and, for the distributions and the
+calibration, the comparison with R has no UNEXPLAINED difference (and, for the
+distributions, every Python value equals the exact value).
 
 The phases, their tests and their coverage of the R tool (migrated, replaced, fixed,
 planned for a later phase, dropped as dead code or by decision) are defined in

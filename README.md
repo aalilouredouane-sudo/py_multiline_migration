@@ -6,8 +6,8 @@ severity approach: per-LoB severities calibrated on two return-period scenarios,
 Gaussian copula between LoBs, miss factors, PML cap, simulation of one million years,
 downsizing to a 50,000-year catfile for ReMetrica.
 
-> **Status: migration phase 2** (input reading and checks, probability distributions).
-> Calibration, simulation and outputs are added in the next phases.
+> **Status: migration phase 3** (input reading and checks, probability distributions,
+> severity calibration). Simulation and outputs are added in the next phases.
 
 The tool is run locally by entities **without editing any code**: every setting is read
 from the input folder.
@@ -30,6 +30,8 @@ py_multiline_migration/
 │   ├── frequency.py         # frequency model (Poisson / Negative Binomial, miss factors)
 │   ├── distributions.py     # severity laws (Lognormal, Weibull, GPD, Pareto RT, custom table)
 │   ├── oep.py               # OEP curve of a LoB: loss at a return period and back
+│   ├── calibration.py       # severity laws fitted on the two scenarios of each LoB
+│   ├── optimize.py          # Nelder-Mead minimiser (exact port of R's optim)
 │   ├── model.py             # data model of the inputs
 │   ├── issues.py            # collection of input problems
 │   ├── legacy.py            # conversion of legacy (R) input folders
@@ -53,6 +55,10 @@ py_multiline_migration/
 │   ├── dump_r_distributions.R    # evaluates the R distribution functions on a grid of cases
 │   ├── compare_distributions_with_r.py  # large R / Python / exact comparison, Excel report
 │   ├── r_eval_distributions.R    # R side of the comparison
+│   ├── compare_calibration_with_r.py    # R / Python comparison of 28,800 severity fits, Excel report
+│   ├── r_eval_calibration.R      # R side of the calibration comparison
+│   ├── dump_r_calibration.py     # freezes R fits and optim() results for the tests
+│   ├── dump_r_optim.R            # R optim() on the Nelder-Mead test functions
 │   └── extract_r_reference.py    # freezes the R reference extracts
 └── docs/
     ├── testing.md           # test documentation rules
@@ -127,6 +133,14 @@ but the run ends with exit code 1.
 | `CHK-RUN-SETTINGS`, `CHK-LEGACY-AOC` | valid run settings; legacy AoC request ignored |
 | `CHK-PERIL-ROW`, `CHK-PERIL-FOLDER`, `CHK-PERIL-NOT-LISTED` | Perils sheet: one row per folder, each with a folder; listed folders exist and hold the CSV files; every peril folder listed |
 
+After the checks, each peril without error is calibrated:
+
+| Code | Check |
+|---|---|
+| `CAL-FIT-FAILED` (error) | the chosen severity law cannot be fitted on the scenarios; the hint lists the laws that can |
+| `CAL-SCENARIO-GAP` (warning) | the fitted law misses a scenario by more than 1 % (Pareto Right Truncated): fitted losses and the laws that reproduce both scenarios |
+| `CAL-BOUNDED-LAW` (warning) | the fitted Generalized Pareto has an upper bound below the PML (shape < 0) |
+
 ## User guide
 
 1. Install Python 3.11 or later. Missing packages are installed at the first run.
@@ -153,7 +167,7 @@ python3 tools/build_evidence_package.py     # evidence package of every complete
 The evidence package (`../o_py_multiline_migration/evidence/<timestamp>/`) summarises the
 test results in `test_results_summary.docx` and `evidence_index.xlsx`, with one folder per
 migration phase (Excel evidence workbook, Word summary, R coverage, R bugs fixed; the
-large R vs Python comparison for the distributions).
+large R vs Python comparisons for the distributions and the calibration).
 
 See [docs/testing.md](docs/testing.md) for the documentation rules of the tests and the
 R reference workflow, and [docs/test_catalogue.md](docs/test_catalogue.md) for the list of
@@ -208,6 +222,23 @@ the R bugs fixed on the way are listed in [docs/r_bugs.md](docs/r_bugs.md).
 ### `multiline.oep`
 Loss at a return period, `F⁻¹(G⁻¹(1 − 1/RP))` capped by the PML, and return period of a
 loss, `1 / (1 − G(F(x)))`, with `G` the generating function of the LoB frequency.
+
+### `multiline.calibration`
+Fits the four severity laws of each scenario LoB on its two scenarios (RP1, Loss1) and
+(RP2, Loss2), with its thinned frequency, and keeps the law chosen in
+`Distributions_LoB.csv`; a custom LoB takes its table. Line-by-line port of
+`2-fit_scenarios_poisson.R` and `2-fit_scenarios_negbin.R`: closed forms for the
+Lognormal and the Weibull, Newton on the GPD shape (`search_xi`), Nelder-Mead fallbacks
+and Pareto RT fit with R's starting points, fitting error
+Σ (fitted RP − scenario RP)². The fitting error is shown as in R, but whether a law reproduces the
+scenarios is judged on its OEP losses at RP1 and RP2 (the R error is meaningless for a
+GPD ending just above Loss2). Checked against R on the test runs (parameters within
+1e-12) and on 28,800 fits (`tools/compare_calibration_with_r.py`, no unexplained
+difference).
+
+### `multiline.optimize`
+Nelder-Mead minimiser, bit-for-bit port of R's `optim` (`nmmin` in R's `optim.c`):
+same simplex, moves, stopping rule, evaluation count and convergence code.
 
 ### `multiline.model`, `multiline.issues`, `multiline.legacy`, `multiline.logs`
 Data classes of the inputs; issue collection; legacy folder conversion; logging.
