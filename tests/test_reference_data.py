@@ -72,5 +72,31 @@ class TestReferenceExtracts(TraceableTestCase):
             self.check_close(f"{case}/{peril}: max closed-form fitting error", errors.max(), 0.0, abs_tol=0.0)
 
 
+    def test_distribution_reference_is_complete(self):
+        """[REF-003] The frozen R distribution reference covers every law and function
+
+        Purpose: the distribution parity tests (DST-001 to DST-003, DST-009, FRQ-005) must
+            run on the full grid of cases; a truncated reference would reduce the coverage
+            silently.
+        Source: tests/data/r_reference/distributions/, written by
+            tools/dump_r_distributions.R from the R files 0-DistributionS4.R and
+            1-generalfunctions.R.
+        Expected: severity.csv covers the 5 R classes (lnorm, Weibull, GPareto, RTPareto,
+            Custom) in 16 cases with 208 quantiles; frequency.csv covers Poisson and NegBin
+            in 4 cases; oep.csv covers 4 x 16 case pairs at 6 return periods (384 losses).
+        """
+        folder = REFERENCE_DIR / "distributions"
+        severity = pd.read_csv(folder / "severity.csv")
+        self.check_equal("severity classes", sorted(severity["law"].unique()),
+                         ["Custom", "GPareto", "RTPareto", "Weibull", "lnorm"])
+        self.check_equal("severity cases", severity["case"].nunique(), 16)
+        self.check_equal("quantiles", int((severity["function"] == "quantile").sum()), 208)
+        frequency = pd.read_csv(folder / "frequency.csv")
+        self.check_equal("frequency laws", sorted(frequency["distribution"].unique()), ["NegBin", "Poisson"])
+        self.check_equal("frequency cases", frequency["case"].nunique(), 4)
+        oep = pd.read_csv(folder / "oep.csv")
+        self.check_equal("OEP losses", int((oep["function"] == "loss").sum()), 4 * 16 * 6)
+
+
 if __name__ == "__main__":
     unittest.main()

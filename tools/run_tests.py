@@ -183,25 +183,30 @@ def write_report(report_dir, infos, records, elapsed):
     return counts
 
 
-def main(names):
+def run_suite(names=(), verbosity=2):
+    """Run the tests (all when names is empty). Returns (infos, records, elapsed seconds, success)."""
+    EVIDENCE.clear()
     loader = unittest.TestLoader()
     suite = loader.loadTestsFromNames(names) if names else loader.discover(str(REPO_DIR / "tests"), top_level_dir=str(REPO_DIR))
     infos = [describe(test) for test in iter_tests(suite)]
-
     start = time.perf_counter()
-    runner = unittest.TextTestRunner(resultclass=RecordingResult, verbosity=2)
+    runner = unittest.TextTestRunner(resultclass=RecordingResult, verbosity=verbosity)
     result = runner.run(suite)
-    elapsed = time.perf_counter() - start
+    return infos, result.records, time.perf_counter() - start, result.wasSuccessful()
+
+
+def main(names):
+    infos, records, elapsed, success = run_suite(names)
 
     if not names:
         write_catalogue(infos)
     report_dir = REPORT_ROOT / f"{datetime.now():%Y%m%d_%H%M%S}"
-    counts = write_report(report_dir, infos, result.records, elapsed)
+    counts = write_report(report_dir, infos, records, elapsed)
     print(f"\nTest report: {report_dir}")
     if not names:
         print(f"Test catalogue: {CATALOGUE_PATH}")
     print(", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
-    return 0 if result.wasSuccessful() else 1
+    return 0 if success else 1
 
 
 if __name__ == "__main__":

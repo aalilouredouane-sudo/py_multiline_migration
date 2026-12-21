@@ -68,3 +68,47 @@ cases, without needing R at test time:
 3. `python3 tools/extract_r_reference.py` freezes light extracts into
    `tests/data/r_reference/<case>/<peril>/` (fits dumped from the RData by
    `tools/dump_r_fits.R`, backtests, AEP/OEP, catfile summary).
+4. `Rscript tools/dump_r_distributions.R <R tool>/02_functions/0-DistributionS4.R
+   tests/data/r_reference/distributions` evaluates the R distribution functions (quantile,
+   cdf, moments, ReMetrica parameters, generating functions, OEP) on a fixed grid of cases.
+
+## Large comparisons with R (Excel reports)
+
+Beyond the unit tests, `tools/compare_distributions_with_r.py` compares R and Python on a
+large grid of cases (614 severity laws, 47 frequencies, OEP grid: about 58,000
+comparisons) and writes `../o_py_multiline_migration/parity/distributions_<timestamp>/
+distributions_r_vs_python.xlsx`:
+
+- each comparison holds the R value, the Python value and the **exact value** (same
+  formula with 50 significant digits, mpmath), so that every difference is arbitrated;
+- numbers are exchanged with R in hexadecimal notation (exact: R does not always round
+  17-digit decimal strings correctly);
+- every comparison gets a status (identical, equal within tolerance, or a documented
+  category with its impact on the R results); any other difference is UNEXPLAINED and
+  the tool exits with code 1.
+
+Requires R (`Rscript`) and the Python package `mpmath`.
+
+## Evidence package per phase
+
+`tools/build_evidence_package.py` runs the whole suite once and writes
+`../o_py_multiline_migration/evidence/<timestamp>/`:
+
+| File | Content |
+|---|---|
+| `test_results_summary.docx` | Word summary: verdict of every phase, tests with their status and expected result, coverage of the R tool, R bugs fixed |
+| `evidence_index.xlsx` | sheet Phases (verdict per phase), sheet Tests (every test with its phase) |
+| `phase_<N>_<name>/phase_<N>_evidence.xlsx` | sheets Summary, Tests, Evidence (every recorded check), R coverage, R bugs, Reference data (frozen R results with SHA-256) |
+| `phase_<N>_<name>/phase_<N>_test_results.docx` | Word summary of the phase |
+| `phase_2_distributions/distributions_<ts>/` | large R vs Python comparison, run while building the package (`--skip-r` reuses the latest one) |
+| `full_test_run/` | report of the whole run and test catalogue |
+
+A phase is **PROVEN** when all its tests pass and, for the distributions, the comparison
+with R has no UNEXPLAINED difference and every Python value equals the exact value.
+
+The phases, their tests and their coverage of the R tool (migrated, replaced, fixed,
+planned for a later phase, dropped as dead code or by decision) are defined in
+`tests/phases.py`. TST-004 checks that every test belongs to exactly one phase and that
+every test cited in the R coverage exists. A new test must be added to its phase.
+
+Requires `python-docx` (development tool only, not needed by the entities).

@@ -6,7 +6,7 @@ severity approach: per-LoB severities calibrated on two return-period scenarios,
 Gaussian copula between LoBs, miss factors, PML cap, simulation of one million years,
 downsizing to a 50,000-year catfile for ReMetrica.
 
-> **Status: migration phase 1** (input reading and checks).
+> **Status: migration phase 2** (input reading and checks, probability distributions).
 > Calibration, simulation and outputs are added in the next phases.
 
 The tool is run locally by entities **without editing any code**: every setting is read
@@ -28,12 +28,15 @@ py_multiline_migration/
 │   ├── workbooks.py         # parameters.xlsx: specifications, generation, reading
 │   ├── referential.py       # allowed entities, perils, zones, currencies and their codes
 │   ├── frequency.py         # frequency model (Poisson / Negative Binomial, miss factors)
+│   ├── distributions.py     # severity laws (Lognormal, Weibull, GPD, Pareto RT, custom table)
+│   ├── oep.py               # OEP curve of a LoB: loss at a return period and back
 │   ├── model.py             # data model of the inputs
 │   ├── issues.py            # collection of input problems
 │   ├── legacy.py            # conversion of legacy (R) input folders
 │   └── logs.py              # console + run.log logging
 ├── tests/                   # traceable tests (see docs/testing.md)
 │   ├── evidence.py          # documented test case recording numerical evidence
+│   ├── phases.py            # migration phases: their tests and their coverage of the R tool
 │   ├── builders.py          # synthetic input folders for the tests
 │   ├── test_*.py
 │   └── data/
@@ -44,11 +47,16 @@ py_multiline_migration/
 │   ├── convert_legacy_inputs.py  # converts a legacy input folder to the current format
 │   ├── make_templates.py         # regenerates templates/parameters.xlsx
 │   ├── run_tests.py              # runs the tests and stores the test report
+│   ├── build_evidence_package.py # evidence package per migration phase (Excel + Word)
 │   ├── run_r_reference.py        # runs the legacy R tool on a test case
 │   ├── dump_r_fits.R             # dumps the R fitted models from the RData
+│   ├── dump_r_distributions.R    # evaluates the R distribution functions on a grid of cases
+│   ├── compare_distributions_with_r.py  # large R / Python / exact comparison, Excel report
+│   ├── r_eval_distributions.R    # R side of the comparison
 │   └── extract_r_reference.py    # freezes the R reference extracts
 └── docs/
     ├── testing.md           # test documentation rules
+    ├── r_bugs.md            # bugs of the R tool found and fixed by the migration
     └── test_catalogue.md    # generated catalogue of all tests
 ```
 
@@ -137,9 +145,15 @@ but the run ends with exit code 1.
 ### Tests
 
 ```
-python3 tools/run_tests.py            # full suite, catalogue and stored report
-python -m unittest discover tests -v  # plain unittest
+python3 tools/run_tests.py                  # full suite, catalogue and stored report
+python -m unittest discover tests -v        # plain unittest
+python3 tools/build_evidence_package.py     # evidence package of every completed phase
 ```
+
+The evidence package (`../o_py_multiline_migration/evidence/<timestamp>/`) summarises the
+test results in `test_results_summary.docx` and `evidence_index.xlsx`, with one folder per
+migration phase (Excel evidence workbook, Word summary, R coverage, R bugs fixed; the
+large R vs Python comparison for the distributions).
 
 See [docs/testing.md](docs/testing.md) for the documentation rules of the tests and the
 R reference workflow, and [docs/test_catalogue.md](docs/test_catalogue.md) for the list of
@@ -182,7 +196,18 @@ Countries -> EUR).
 
 ### `multiline.frequency`
 Poisson or Negative Binomial (method of moments), thinning by the miss factor, smallest
-feasible return period.
+feasible return period, probability generating function and its inverse, ReMetrica
+parameters.
+
+### `multiline.distributions`
+Severity laws as small immutable classes with vectorised `cdf`, `survival`, `quantile`,
+`mean`, `variance`, `upper_bound`, and their parameters in the R and ReMetrica
+conventions. Checked value by value against the R functions and against scipy.stats;
+the R bugs fixed on the way are listed in [docs/r_bugs.md](docs/r_bugs.md).
+
+### `multiline.oep`
+Loss at a return period, `F⁻¹(G⁻¹(1 − 1/RP))` capped by the PML, and return period of a
+loss, `1 / (1 − G(F(x)))`, with `G` the generating function of the LoB frequency.
 
 ### `multiline.model`, `multiline.issues`, `multiline.legacy`, `multiline.logs`
 Data classes of the inputs; issue collection; legacy folder conversion; logging.

@@ -14,6 +14,8 @@ Technical documentation (P_GMS_S6_M_F_CAT_Man_Made_Modelling), frequency section
 import math
 from dataclasses import dataclass
 
+import numpy as np
+
 POISSON = "Poisson"
 NEGATIVE_BINOMIAL = "Negative Binomial"
 
@@ -42,6 +44,50 @@ class FrequencyModel:
 
     def probability_of_at_least_one_event(self):
         return 1.0 - self.probability_of_no_event()
+
+    def pgf(self, t):
+        """Probability generating function E[t^N], vectorised (R get.fmgf).
+
+        With F the severity cdf, pgf(F(x)) = P(no event above x in the year), so the
+        annual exceedance probability of x (OEP) is 1 - pgf(F(x)).
+        """
+        t = np.asarray(t, dtype=float)
+        if self.distribution == POISSON:
+            result = np.exp(self.mean * (t - 1.0))
+        else:
+            result = (self.p / (1.0 - (1.0 - self.p) * t)) ** self.r
+        return float(result) if result.ndim == 0 else result
+
+    def inverse_pgf(self, y):
+        """t such that pgf(t) = y, vectorised (R get.Inv.fmgf).
+
+        Defined for y in [P(N = 0), 1]; a smaller y (return period below the smallest
+        feasible one) gives a negative t, i.e. no severity quantile.
+        """
+        y = np.asarray(y, dtype=float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            if self.distribution == POISSON:
+                result = 1.0 + np.log(y) / self.mean
+            else:
+                root = y ** (1.0 / self.r)
+                result = (root - self.p) / ((1.0 - self.p) * root)
+        return float(result) if result.ndim == 0 else result
+
+    def parameters(self):
+        """Parameters with the R slot names."""
+        if self.distribution == POISSON:
+            return {"mean": self.mean}
+        return {"r": self.r, "p": self.p}
+
+    def remetrica_parameters(self):
+        """Parameters of the R "liability" export (Frequency.csv).
+
+        R wrote no Variance for the Negative Binomial (get.var read a misspelt slot);
+        it is written here.
+        """
+        if self.distribution == POISSON:
+            return {"Mean": self.mean}
+        return {"Mean": self.mean, "Variance": self.variance, "Param.NB.r": self.r, "Param.NB.p": self.p}
 
 
 def peril_frequency(mean, variance):
