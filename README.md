@@ -1,2 +1,188 @@
 # py_multiline_migration
-python code - Python migration of the multiline tool
+
+Python migration of the **PS6 CAT Man-Made Multiline** tool (AXA GRM). The model
+estimates man-made catastrophe losses per peril with a scenario-based frequency ×
+severity approach: per-LoB severities calibrated on two return-period scenarios,
+Gaussian copula between LoBs, miss factors, PML cap, simulation of one million years,
+downsizing to a 50,000-year catfile for ReMetrica.
+
+> **Status: migration phase 1** (input reading and checks).
+> Calibration, simulation and outputs are added in the next phases.
+
+The tool is run locally by entities **without editing any code**: every setting is read
+from the input folder.
+
+## Folder structure
+
+```
+py_multiline_migration/
+├── main.py                  # entry point: python main.py [path/to/inputs]
+├── requirements.txt
+├── templates/
+│   └── parameters.xlsx      # blank parameter workbook to copy into an input folder
+├── multiline/               # model package
+│   ├── pipeline.py          # run orchestration
+│   ├── inputs.py            # reading of the input folder (current and legacy formats)
+│   ├── csv_files.py         # CSV reading with automatic format detection
+│   ├── checks.py            # input consistency checks
+│   ├── workbooks.py         # parameters.xlsx: specifications, generation, reading
+│   ├── referential.py       # allowed entities, perils, zones, currencies and their codes
+│   ├── frequency.py         # frequency model (Poisson / Negative Binomial, miss factors)
+│   ├── model.py             # data model of the inputs
+│   ├── issues.py            # collection of input problems
+│   ├── legacy.py            # conversion of legacy (R) input folders
+│   └── logs.py              # console + run.log logging
+├── tests/                   # traceable tests (see docs/testing.md)
+│   ├── evidence.py          # documented test case recording numerical evidence
+│   ├── builders.py          # synthetic input folders for the tests
+│   ├── test_*.py
+│   └── data/
+│       ├── generate_test_inputs.py   # generates the test input cases (legacy R format)
+│       ├── inputs/                   # multi_peril, multi_lob, mixed
+│       └── r_reference/              # frozen extracts of the R outputs
+├── tools/
+│   ├── convert_legacy_inputs.py  # converts a legacy input folder to the current format
+│   ├── make_templates.py         # regenerates templates/parameters.xlsx
+│   ├── run_tests.py              # runs the tests and stores the test report
+│   ├── run_r_reference.py        # runs the legacy R tool on a test case
+│   ├── dump_r_fits.R             # dumps the R fitted models from the RData
+│   └── extract_r_reference.py    # freezes the R reference extracts
+└── docs/
+    ├── testing.md           # test documentation rules
+    └── test_catalogue.md    # generated catalogue of all tests
+```
+
+### Input folder
+
+```
+inputs/
+├── parameters.xlsx                       sheet Run (run settings) + sheet Perils (one row per peril)
+└── <peril>/                              one folder per peril, at any depth
+    ├── Multiline_miss_factors.csv        LoBName, MissFactor
+    ├── Multiline_severity_correlation_matrix.csv
+    ├── Multiline_loss_scenarios.csv      LoBName, Threshold, RP1, Loss_RP1, RP2, Loss_RP2, Limit
+    ├── Distributions_LoB.csv             LoBName, Distribution (scenario LoBs)
+    └── Multiline_loss_custom.csv         Percentile + one column per custom LoB
+```
+
+- **CSV format detected automatically**: English (`,` and `.`), French (`;` and `,`),
+  German (`;` and `.`) or tab-separated; UTF-8 or Windows encoding; thousands separators
+  ignored. An ambiguous file is rejected, never guessed.
+- **LoBs are matched by name**: the order of the rows and columns does not matter (the R
+  tool assigned severities by row position, see test BUG-001).
+- **Peril folders are listed in `parameters.xlsx`** (sheet Perils, column "Peril folder",
+  path relative to the input folder, e.g. `Marine` or `AXA France/Marine`; `/` or `\`,
+  case ignored). A peril folder is a folder holding `Multiline_miss_factors.csv`.
+- **Legacy format**: a peril folder not listed in the Perils sheet but holding
+  `user_choice/user_choice_parameters.xlsx` is still read, and the default run settings are
+  used when `parameters.xlsx` is absent. Convert a legacy folder once with
+  `python tools/convert_legacy_inputs.py <legacy_folder> <new_folder>`.
+
+### Parameter workbook `parameters.xlsx`
+
+One workbook for the whole run. Yellow cells are to fill, grey cells are calculated;
+drop-down lists give the allowed values and a live check (✔ / ✖) is shown per setting
+(sheet Run) and per peril row (sheet Perils, first problem of the row), with a global
+status at the top of each sheet. The simulation seed is fixed in the code (identical inputs
+always give identical results) and is not a setting.
+
+| Sheet | Section / column | Parameters |
+|---|---|---|
+| Run | Run | run name, output folder (default: `outputs/` next to the inputs) |
+| | Simulation | simulated years (1,000,000), catfile years (50,000; must divide the simulated years) |
+| | Outputs | plots, full-size catfile (output CSV files: always `,` separator and `.` decimal) |
+| | Year-on-year | previous year input folder (not available yet) |
+| Perils | Peril folder | folder of the peril CSV files, relative to the input folder |
+| | Identification | entity, peril, zone, currency, amount unit, target year |
+| | Frequency | annual mean, annual variance (variance > mean: Negative Binomial, otherwise Poisson) |
+| | Catfile | first and last event ID (defaults 1 and 1,000,000) |
+
+### Input checks
+
+Every problem of a peril is reported in one run (file, line or LoB, hint); a peril with
+an error is skipped and the other perils go on. Errors block the peril, warnings do not.
+An error in the Run sheet stops the run; an error in a Perils row blocks that row only,
+but the run ends with exit code 1.
+
+| Code | Check |
+|---|---|
+| `CHK-FILE-MISSING`, `CHK-FILE-FORMAT`, `CHK-COLUMNS`, `CHK-NUMBER` | files present, readable, expected columns, valid numbers |
+| `CHK-DUPLICATE-LOB`, `CHK-LOB-SETS`, `CHK-LOB-BOTH` | same LoBs in every file, no duplicate, scenario xor custom |
+| `CHK-MISS-FACTOR` | miss factor in [0, 1) |
+| `CHK-CORR-SHAPE`, `-SYMMETRY`, `-DIAGONAL`, `-RANGE`, `-PSD` | valid correlation matrix (positive semi-definite) |
+| `CHK-SCENARIO-VALUES` | threshold < loss RP1 < loss RP2 <= PML, 1 < RP1 < RP2 |
+| `CHK-FEASIBILITY` | each scenario return period is reachable: RP > 1 / P(at least one event hitting the LoB) |
+| `CHK-LAW`, `CHK-PARETO-RT` | known severity law; warning on Pareto Right Truncated (to be removed) |
+| `CHK-CUSTOM-TABLE` | custom percentiles from 0 to 1, increasing losses |
+| `CHK-PARAM-MISSING`, `CHK-PARAM-VALUE`, `CHK-FREQUENCY` | peril parameters valid; warning when variance < mean |
+| `CHK-EVENT-IDS`, `CHK-CATFILE-NAME` | event ID range large enough; perils write distinct catfiles |
+| `CHK-RUN-SETTINGS`, `CHK-LEGACY-AOC` | valid run settings; legacy AoC request ignored |
+| `CHK-PERIL-ROW`, `CHK-PERIL-FOLDER`, `CHK-PERIL-NOT-LISTED` | Perils sheet: one row per folder, each with a folder; listed folders exist and hold the CSV files; every peril folder listed |
+
+## User guide
+
+1. Install Python 3.11 or later. Missing packages are installed at the first run.
+2. Prepare the input folder: one folder per peril with its CSV files, and
+   `templates/parameters.xlsx` copied to the root. Fill its Run sheet and one row of the
+   Perils sheet per peril folder, until both statuses show ✔.
+3. Run `python main.py path/to/inputs`.
+4. Read the summary printed at the end; details are in the output folder:
+
+| Output | Content |
+|---|---|
+| `run.log` | full log of the run |
+| `input_checks.csv` | every error and warning (peril, code, file, location, message, hint) |
+| `inputs_snapshot/` | copy of the inputs used |
+
+### Tests
+
+```
+python3 tools/run_tests.py            # full suite, catalogue and stored report
+python -m unittest discover tests -v  # plain unittest
+```
+
+See [docs/testing.md](docs/testing.md) for the documentation rules of the tests and the
+R reference workflow, and [docs/test_catalogue.md](docs/test_catalogue.md) for the list of
+tests.
+
+## Code description
+
+### `multiline.pipeline`
+Reads `parameters.xlsx` and the run settings, finds the peril folders (any folder holding
+`Multiline_miss_factors.csv`, or a legacy `user_choice` file), copies the inputs to the output
+folder, reads and checks every peril, writes `input_checks.csv` and the summary. Returns a
+process exit code; errors are logged, never raised to the user.
+
+### `multiline.inputs`
+Reads a peril folder into a `RawPeril` (values as read, invalid ones kept as `None` so that
+every problem is reported), runs the checks and assembles the validated `PerilInputs`,
+keyed and sorted by LoB name. Reads `parameters.xlsx` (sheet Run into `RunSettings`, one
+Perils row per peril matched by folder path) and checks the Perils rows against the folders.
+
+### `multiline.csv_files`
+Detects separator, decimal mark and encoding, parses numbers with thousands separators.
+
+### `multiline.checks`
+One function per family of checks, each issue with a stable code. Cross-peril checks
+(event ID range, catfile names) run once all perils are read.
+
+### `multiline.workbooks`
+Single list of parameter specifications used to generate `parameters.xlsx` (layout,
+drop-down lists, Excel check formulas) and to read it by key (hidden column A of the Run
+sheet, hidden key row of the Perils sheet), so rows and columns can be moved or renamed.
+
+### `multiline.referential`
+Allowed values and codes, revised for the migration (decisions of 2026-12-20): 12
+entities (new codes: AXA Direct Japan ADJ, AXA Direct Korea ADK, AXA XL XL), 19 perils,
+zones = countries of the entities + WORLDWIDE + United States, currencies of the entities
++ USD. Entity, zone and currency are free: the lists are suggestions and a value
+outside them is used as its own code in the catfile name (spaces and symbols removed). Legacy R
+spellings stay accepted (e.g. Health-PA-WC -> Health, Terror -> Terrorism, Euro Member
+Countries -> EUR).
+
+### `multiline.frequency`
+Poisson or Negative Binomial (method of moments), thinning by the miss factor, smallest
+feasible return period.
+
+### `multiline.model`, `multiline.issues`, `multiline.legacy`, `multiline.logs`
+Data classes of the inputs; issue collection; legacy folder conversion; logging.

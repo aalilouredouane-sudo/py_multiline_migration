@@ -1,0 +1,6 @@
+LoBName;Distribution
+Property_Commercial;Lognormale
+Engineering_CAR;Weibull
+Liability_General;Generalized Pareto
+WorkersComp;Pareto Right Truncated
+Liability_Professional;Lognormale

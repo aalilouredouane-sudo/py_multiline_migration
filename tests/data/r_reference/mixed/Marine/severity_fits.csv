@@ -1,0 +1,49 @@
+"lob","model","severity_class","fitting_error","chosen","parameter","value"
+"Marine_Hull","1) NB - Lognormale","lnorm",0,TRUE,"threshold",5e+05
+"Marine_Hull","1) NB - Lognormale","lnorm",0,TRUE,"meanlog",15.4226053867189
+"Marine_Hull","1) NB - Lognormale","lnorm",0,TRUE,"sdlog",0.827481640718186
+"Marine_Hull","2) NB - Weibull","Weibull",0,FALSE,"threshold",5e+05
+"Marine_Hull","2) NB - Weibull","Weibull",0,FALSE,"shape",1.18474475447038
+"Marine_Hull","2) NB - Weibull","Weibull",0,FALSE,"scale",7477168.78316239
+"Marine_Hull","3) NB - Pareto Right Truncated","RTPareto",1281.24,FALSE,"threshold",5e+05
+"Marine_Hull","3) NB - Pareto Right Truncated","RTPareto",1281.24,FALSE,"PML",1e+08
+"Marine_Hull","3) NB - Pareto Right Truncated","RTPareto",1281.24,FALSE,"alpha",0.653897487011486
+"Marine_Hull","4) NB - Generalized Pareto","GPareto",0,FALSE,"threshold",5e+05
+"Marine_Hull","4) NB - Generalized Pareto","GPareto",0,FALSE,"ksi",-0.27471979488461
+"Marine_Hull","4) NB - Generalized Pareto","GPareto",0,FALSE,"sigma",9092552.99771657
+"Marine_Cargo","1) NB - Lognormale","lnorm",0,FALSE,"threshold",5e+05
+"Marine_Cargo","1) NB - Lognormale","lnorm",0,FALSE,"meanlog",14.6028632890835
+"Marine_Cargo","1) NB - Lognormale","lnorm",0,FALSE,"sdlog",0.891833425952565
+"Marine_Cargo","2) NB - Weibull","Weibull",0,TRUE,"threshold",5e+05
+"Marine_Cargo","2) NB - Weibull","Weibull",0,TRUE,"shape",1.0992574450933
+"Marine_Cargo","2) NB - Weibull","Weibull",0,TRUE,"scale",3399368.02777402
+"Marine_Cargo","3) NB - Pareto Right Truncated","RTPareto",638.16,FALSE,"threshold",5e+05
+"Marine_Cargo","3) NB - Pareto Right Truncated","RTPareto",638.16,FALSE,"PML",6e+07
+"Marine_Cargo","3) NB - Pareto Right Truncated","RTPareto",638.16,FALSE,"alpha",0.874475623782089
+"Marine_Cargo","4) NB - Generalized Pareto","GPareto",0,FALSE,"threshold",5e+05
+"Marine_Cargo","4) NB - Generalized Pareto","GPareto",0,FALSE,"ksi",-0.153873152330951
+"Marine_Cargo","4) NB - Generalized Pareto","GPareto",0,FALSE,"sigma",3803540.16548257
+"Marine_PI","1) NB - Lognormale","lnorm",0,FALSE,"threshold",2e+05
+"Marine_PI","1) NB - Lognormale","lnorm",0,FALSE,"meanlog",14.2642654395994
+"Marine_PI","1) NB - Lognormale","lnorm",0,FALSE,"sdlog",0.991379670387378
+"Marine_PI","2) NB - Weibull","Weibull",0,FALSE,"threshold",2e+05
+"Marine_PI","2) NB - Weibull","Weibull",0,FALSE,"shape",0.999771206344601
+"Marine_PI","2) NB - Weibull","Weibull",0,FALSE,"scale",2346294.07977784
+"Marine_PI","3) NB - Pareto Right Truncated","RTPareto",1435.27,TRUE,"threshold",2e+05
+"Marine_PI","3) NB - Pareto Right Truncated","RTPareto",1435.27,TRUE,"PML",4e+07
+"Marine_PI","3) NB - Pareto Right Truncated","RTPareto",1435.27,TRUE,"alpha",0.506973332699564
+"Marine_PI","4) NB - Generalized Pareto","GPareto",0,FALSE,"threshold",2e+05
+"Marine_PI","4) NB - Generalized Pareto","GPareto",0,FALSE,"ksi",0.000400771531935005
+"Marine_PI","4) NB - Generalized Pareto","GPareto",0,FALSE,"sigma",2345716.63336261
+"Energy_Offshore","1) NB - Lognormale","lnorm",0,FALSE,"threshold",1e+06
+"Energy_Offshore","1) NB - Lognormale","lnorm",0,FALSE,"meanlog",14.6494412886098
+"Energy_Offshore","1) NB - Lognormale","lnorm",0,FALSE,"sdlog",1.85671185537731
+"Energy_Offshore","2) NB - Weibull","Weibull",0,FALSE,"threshold",1e+06
+"Energy_Offshore","2) NB - Weibull","Weibull",0,FALSE,"shape",0.473342650898653
+"Energy_Offshore","2) NB - Weibull","Weibull",0,FALSE,"scale",4364070.81296637
+"Energy_Offshore","3) NB - Pareto Right Truncated","RTPareto",35.76,FALSE,"threshold",1e+06
+"Energy_Offshore","3) NB - Pareto Right Truncated","RTPareto",35.76,FALSE,"PML",2.5e+08
+"Energy_Offshore","3) NB - Pareto Right Truncated","RTPareto",35.76,FALSE,"alpha",0.640874342384575
+"Energy_Offshore","4) NB - Generalized Pareto","GPareto",0,TRUE,"threshold",1e+06
+"Energy_Offshore","4) NB - Generalized Pareto","GPareto",0,TRUE,"ksi",1.085031895323
+"Energy_Offshore","4) NB - Generalized Pareto","GPareto",0,TRUE,"sigma",2368263.12858382

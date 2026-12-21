@@ -1,0 +1,13 @@
+"lob","model","severity_class","fitting_error","chosen","parameter","value"
+"Marine_Cargo","1) NB - Lognormale","lnorm",0,FALSE,"threshold",5e+05
+"Marine_Cargo","1) NB - Lognormale","lnorm",0,FALSE,"meanlog",14.9127781195591
+"Marine_Cargo","1) NB - Lognormale","lnorm",0,FALSE,"sdlog",0.882107542772293
+"Marine_Cargo","2) NB - Weibull","Weibull",0,TRUE,"threshold",5e+05
+"Marine_Cargo","2) NB - Weibull","Weibull",0,TRUE,"shape",1.06464679868218
+"Marine_Cargo","2) NB - Weibull","Weibull",0,TRUE,"scale",4440103.20891203
+"Marine_Cargo","3) NB - Pareto Right Truncated","RTPareto",1091.59,FALSE,"threshold",5e+05
+"Marine_Cargo","3) NB - Pareto Right Truncated","RTPareto",1091.59,FALSE,"PML",8e+07
+"Marine_Cargo","3) NB - Pareto Right Truncated","RTPareto",1091.59,FALSE,"alpha",0.782956817657383
+"Marine_Cargo","4) NB - Generalized Pareto","GPareto",0,FALSE,"threshold",5e+05
+"Marine_Cargo","4) NB - Generalized Pareto","GPareto",0,FALSE,"ksi",-0.0915046397554762
+"Marine_Cargo","4) NB - Generalized Pareto","GPareto",0,FALSE,"sigma",4723400.73884478

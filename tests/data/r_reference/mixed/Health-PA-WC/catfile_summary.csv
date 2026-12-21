@@ -1,0 +1,4 @@
+catfile_name,lob,event_rows,distinct_years,loss_sum,loss_max,nonzero_events
+2027_BEL_NonUS_HE_XX_EUR_BEL.csv,Health_Personal,2003,1961,14578859683.1945,60000000.0,2003
+2027_BEL_NonUS_HE_XX_EUR_BEL.csv,Health_Commercial,2003,1961,8073614172.916449,66906660.3667251,2003
+2027_BEL_NonUS_HE_XX_EUR_BEL.csv,WorkersComp,2003,1961,3800829380.46383,30000000.0,953

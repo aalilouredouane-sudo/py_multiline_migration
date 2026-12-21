@@ -1,0 +1,5 @@
+LoBName,Distribution
+Marine_Hull,Lognormale
+Marine_Cargo,Weibull
+Marine_PI,Pareto Right Truncated
+Energy_Offshore,Generalized Pareto

@@ -1,0 +1,82 @@
+"""Run the legacy R multiline tool on a test input case to produce reference outputs.
+
+The R entry scripts contain hard-coded Windows paths (eFrame local runs). This runner
+writes a patched copy of the entry script with local paths, leaving the R sources untouched.
+
+Usage:
+    python tools/run_r_reference.py <case> [--tool calibration|helper]
+    python tools/run_r_reference.py all
+
+Outputs: ../o_py_multiline_migration/r_reference/<tool>/<case>/{inputs,outputs,run.log}
+"""
+
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+CASES_DIR = REPO / "tests" / "data" / "inputs"
+OUTPUT_ROOT = REPO.parent / "o_py_multiline_migration" / "r_reference"
+R_TOOL = Path("/Users/waelaalilou/Documents/work/multiline/tools/r")
+ENTRY_SCRIPTS = {
+    "calibration": R_TOOL / "calibration" / "PS6_multiline_main_eframe_Local.R",
+    "helper": R_TOOL / "severity choice" / "PS6_multiline_severity_choice_eframe_Local.R",
+}
+
+
+def patch_script(source, inputs_dir, outputs_dir, functions_dir):
+    """Replace the hard-coded path assignments and the unzip call of the entry script."""
+    replacements = {
+        r"^(\s*)zip_file\s*<-.*$": r'\1zip_file <- ""',
+        r"^(\s*)dest_dir_tmp\s*<-.*$": rf'\1dest_dir_tmp <- "{inputs_dir.as_posix()}"',
+        r"^(\s*)unzip\(.*$": r"\1# unzip skipped: inputs are provided unzipped",
+        r"^(\s*)functions_folder\s*<<-.*$": rf'\1functions_folder <<- "{functions_dir.as_posix()}"',
+        r"^(\s*)output_folder_tmp\s*<<-.*$": rf'\1output_folder_tmp <<- "{outputs_dir.as_posix()}/"',
+    }
+    text = source
+    for pattern, repl in replacements.items():
+        text, n = re.subn(pattern, repl, text, flags=re.MULTILINE)
+        if n != 1:
+            raise RuntimeError(f"Expected exactly one match for {pattern!r}, got {n}")
+    return text
+
+
+def run_case(case, tool):
+    entry = ENTRY_SCRIPTS[tool]
+    work = OUTPUT_ROOT / tool / case
+    if work.exists():
+        shutil.rmtree(work)
+    inputs_dir, outputs_dir = work / "inputs", work / "outputs"
+    shutil.copytree(CASES_DIR / case, inputs_dir)
+    outputs_dir.mkdir(parents=True)
+
+    patched = patch_script(entry.read_text(encoding="utf-8"), inputs_dir, outputs_dir, entry.parent / "02_functions")
+    script = work / "run_patched.R"
+    script.write_text(patched, encoding="utf-8")
+
+    log = work / "run.log"
+    start = time.time()
+    with log.open("w", encoding="utf-8") as fh:
+        proc = subprocess.run(["Rscript", str(script)], cwd=work, stdout=fh, stderr=subprocess.STDOUT)
+    elapsed = time.time() - start
+    status = "OK" if proc.returncode == 0 else f"FAILED (exit {proc.returncode})"
+    print(f"[{tool}] {case}: {status} in {elapsed:.0f}s -> {work}")
+    return proc.returncode == 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("case", help="test case name (folder of tests/data/inputs) or 'all'")
+    parser.add_argument("--tool", choices=sorted(ENTRY_SCRIPTS), default="calibration")
+    args = parser.parse_args()
+    cases = sorted(p.name for p in CASES_DIR.iterdir() if p.is_dir()) if args.case == "all" else [args.case]
+    ok = all([run_case(case, args.tool) for case in cases])
+    sys.exit(0 if ok else 1)
+
+
+if __name__ == "__main__":
+    main()

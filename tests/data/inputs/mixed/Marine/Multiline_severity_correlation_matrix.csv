@@ -1,0 +1,5 @@
+,Marine_Hull,Marine_Cargo,Marine_PI,Energy_Offshore
+Marine_Hull,1,0.5,0.5,0.5
+Marine_Cargo,0.5,1,0.5,0.5
+Marine_PI,0.5,0.5,1,0.5
+Energy_Offshore,0.5,0.5,0.5,1

@@ -1,0 +1,4 @@
+"lob","distribution","miss_factor","parameter","value"
+"Health_Personal","Poisson",0,"mean",0.04
+"Health_Commercial","Poisson",0,"mean",0.04
+"WorkersComp","Poisson",0.5,"mean",0.02

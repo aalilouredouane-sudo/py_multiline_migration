@@ -1,0 +1,9 @@
+"lob","distribution","miss_factor","parameter","value"
+"Marine_Hull","NegBin",0,"r",0.08
+"Marine_Hull","NegBin",0,"p",0.5
+"Marine_Cargo","NegBin",0,"r",0.08
+"Marine_Cargo","NegBin",0,"p",0.5
+"Marine_PI","NegBin",0.5,"r",0.08
+"Marine_PI","NegBin",0.5,"p",0.666666666666667
+"Energy_Offshore","NegBin",0.25,"r",0.08
+"Energy_Offshore","NegBin",0.25,"p",0.571428571428571
