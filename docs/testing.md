@@ -36,6 +36,7 @@ identifier is used twice.
 | `SIM` | simulation |
 | `DWN` | downsizing |
 | `OUT` | output files (catfile, CSV) |
+| `RPT` | automatic report (report.html, result_report.xlsx) |
 | `BCK` | backtests |
 | `PAR` | parity with the R tool |
 | `BUG` | non-regression of R bugs fixed in Python |

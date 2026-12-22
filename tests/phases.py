@@ -100,7 +100,8 @@ PHASES = [
              "Migrated", "", "FRQ-002, FRQ-003"),
             ("2-fit_scenarios.R", "minimum return period 1 / P(N >= 1)", "frequency.minimum_return_period",
              "Migrated", "", "FRQ-004"),
-            ("1-generalfunctions.R", "Summary_of_Input_parameters.addNew", "-", "Planned (phase 6)", "report", "-"),
+            ("1-generalfunctions.R", "Summary_of_Input_parameters.addNew", "report.py (inputs of each peril)",
+             "Replaced", "inputs shown in report.html and result_report.xlsx (phase 6)", "RPT-004, RPT-008"),
         ],
         "bugs": ["BUG-001"],
     },
@@ -192,8 +193,9 @@ PHASES = [
              "seed fixed once for the simulation (phase 4)", "-"),
             ("2-fit_scenarios.R", "fitting_errors.csv, option_choices.csv, Severity_<LoB>.csv (write.distr)", "-",
              "Planned (phase 5)", "outputs", "-"),
-            ("2-scenarios_graphicalfunctions.R", "trace.scenarios, trace.fitted.models", "-", "Planned (phase 6)",
-             "report", "-"),
+            ("2-scenarios_graphicalfunctions.R", "trace.scenarios, trace.fitted.models",
+             "report.py calibration charts (report.html)", "Replaced",
+             "interactive chart per LoB: scenarios, OEP of every fitted law, simulated OEP (phase 6)", "RPT-006"),
             ("0-fit_scenarios.R, 0-fit_custom.R", "AoC N-1 calibration", "-", "Planned (post-migration)",
              "AoC / YoY topic", "-"),
             ("2-fit_scenarios_poisson.R", "fit.scenariosOEP.LPoisson.* (frequency fitted with the severity), "
@@ -313,10 +315,56 @@ PHASES = [
             ("2-fit_scenarios.R", "fitting_errors.csv, option_choices.csv", "calibration/fitting_errors.csv",
              "Replaced", "one file for all LoBs (R's global files were overwritten by each LoB)", "OUT-002"),
             ("3-random_loss_generator.R", "save.image (RData)", "-", "Dropped (decision)", "RData removed", "-"),
-            ("PS6_multiline_main_eframe_Local.R", "Result Report (Excel)", "-", "Planned (phase 6)",
-             "automatic report; summary.xlsx meanwhile", "-"),
+            ("PS6_multiline_main_eframe_Local.R", "Result Report (Excel)", "report.html, result_report.xlsx",
+             "Replaced", "see phase 6", "RPT-004, RPT-008"),
         ],
         "bugs": ["BUG-008", "BUG-009"],
+    },
+    {
+        "id": 6,
+        "name": "Automatic report",
+        "scope": (
+            "Replacement of the R Result Report: one self-contained report.html per run (overview, one section "
+            "per peril with key figures, interactive AEP / OEP charts of the catfile against the full "
+            "simulation, inputs, calibration chart of every LoB, backtests, checks, model limitations, run "
+            "settings; every chart also as a table; light and dark mode; works offline) and one short "
+            "result_report.xlsx per downsized peril (style of the AXA nuclear model report, figures in "
+            "millions, native chart, chart data in a second sheet). The report only shows figures computed and "
+            "proven in phases 2 to 5; a report that cannot be written never stops the run."
+        ),
+        "python": ["multiline/report.py", "multiline/report_html.py", "multiline/report_excel.py",
+                   "multiline/outputs.py (PerilFigures, compute_figures)",
+                   "multiline/pipeline.py (write_reports)"],
+        "tests": _ids("RPT", range(1, 10)),
+        "r_coverage": [
+            ("4-create_output.R", "copy of the template P_XXX_S6_M_ManMade_Result_report_.xlsx, renamed "
+                                  "P_Ren<year>_<peril>_<entity>_S6_M_ManMade_Result_Report.xlsx",
+             "report_excel.write_excel_report (<peril>/result_report.xlsx)", "Replaced",
+             "built by the code, no template to maintain; the users did not like the R report", "RPT-008"),
+            ("Result Report template", "sheet Summary AOP OEP (AEP / OEP at 24 return periods, STEC)",
+             "Results section of report.html; RESULTS SUMMARY of result_report.xlsx", "Replaced",
+             "same 24 return periods; catfile and full simulation side by side", "RPT-001, RPT-005"),
+            ("Result Report template", "sheet Per lob severities-AEP-OEP", "report.html (column choice, "
+                                                                             "STEC by column)", "Replaced",
+             "every LoB and the total, interactive", "RPT-005"),
+            ("Result Report template", "sheet User Inputs, sheet Input_parameters",
+             "Inputs of each peril section; INPUTS of result_report.xlsx; Run settings of report.html",
+             "Replaced", "", "RPT-004, RPT-008"),
+            ("Result Report template", "sheet Backtests (scenarios, correlation, downsizing)",
+             "Backtests of each peril section; BACKTESTS of result_report.xlsx", "Replaced",
+             "values of the backtest files of phase 5", "RPT-005, RPT-008"),
+            ("4-create_output.R", "sheets Raw data and Raw data2 (every result as label / value text)", "-",
+             "Dropped (decision)", "no raw data in the report: the values are in the CSV files of the peril "
+                                   "(defects in docs/r_bugs.md)", "RPT-008"),
+            ("4-create_output.R", "sheet Catfile (copy of the ReMetrica catfile)", "-", "Dropped (decision)",
+             "the catfile is its own CSV file", "RPT-008"),
+            ("3-random_loss_generator.R", "res_CF_dwnzd_excel and flag_catfile_truncated (catfile copy for the "
+                                          "report, cut at 65,534 events)", "-", "Dropped (decision)",
+             "no catfile copy in the report (defect in docs/r_bugs.md)", "-"),
+            ("0-create_output.R", "AoC Result Report (N-1)", "-", "Planned (post-migration)", "AoC / YoY topic",
+             "-"),
+        ],
+        "bugs": [],
     },
 ]
 

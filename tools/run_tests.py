@@ -154,7 +154,7 @@ def write_report(report_dir, infos, records, elapsed):
     commit, dirty = git_state()
     environment = [
         f"date: {datetime.now():%Y-%m-%d %H:%M:%S}",
-        f"python: {platform.python_version()} ({platform.platform()})",
+        f"python: {platform.python_version()}",
         *(f"{name}: {version}" for name, version in package_versions().items()),
         f"git commit: {commit}",
         f"uncommitted changes: {dirty}",

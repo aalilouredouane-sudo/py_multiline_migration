@@ -26,6 +26,7 @@ Differences with R, on purpose:
 
 import csv
 import math
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -266,32 +267,52 @@ def write_plots(folder, full_curves, down_curves, column_names):
 
 # ------------------------------------------------------------------------------- one peril
 
-def write_peril_outputs(folder, peril, calibration, result, backtest, catfile, settings):
-    """Write every output file of a downsized peril. Returns the catfile STEC ({column: (mean, AEP 200, STEC)})."""
+@dataclass
+class PerilFigures:
+    """Figures of a downsized peril, computed once for the output files and the reports."""
+    full_curves: dict          # {"AEP", "OEP"}: (CURVE_RETURN_PERIODS, 1 + LoBs), simulation column order
+    full_columns: list         # TOTAL then the LoBs, simulation order (by name)
+    catfile_curves: dict       # {"AEP", "OEP"}: (CATFILE_RETURN_PERIODS, 1 + LoBs), catfile column order
+    catfile_columns: list      # TOTAL then the LoBs, catfile order (correlation matrix file)
+    downsizing: list           # DownsizingRow
+    catfile_stec: dict         # {column: (mean, AEP 200, STEC)}
+    full_stec: dict
+    normal_correlation: np.ndarray   # simulated correlation of the normal variates (simulation order)
+
+    def full_in_catfile_order(self):
+        order = [self.full_columns.index(name) for name in self.catfile_columns]
+        return {curve: values[:, order] for curve, values in self.full_curves.items()}
+
+
+def compute_figures(result, catfile):
+    return PerilFigures(curves(result), result.curve_names, catfile_curves(catfile), catfile.curve_names,
+                        downsizing_backtest(result, catfile), stec(catfile), full_size_stec(result),
+                        result.normal_correlation)
+
+
+def write_peril_outputs(folder, peril, calibration, result, backtest, catfile, settings, figures=None):
+    """Write every output file of a downsized peril. Returns its PerilFigures."""
+    figures = figures or compute_figures(result, catfile)
     folder = Path(folder)
     write_calibration(folder / CALIBRATION_DIR, calibration)
 
     backtests = folder / BACKTESTS_DIR
     write_scenarios(backtests / "scenarios.csv", backtest)
     write_correlations(backtests / "correlations.csv", peril, result)
-    full_curves = curves(result)
-    down_curves = catfile_curves(catfile)
-    write_curves(backtests / "aep_oep_full_size.csv", full_curves, CURVE_RETURN_PERIODS, result.curve_names)
-    # catfile curves in the catfile column order
-    write_curves(backtests / "aep_oep_catfile.csv", down_curves, CATFILE_RETURN_PERIODS, catfile.curve_names)
-    write_downsizing(backtests / "downsizing.csv", downsizing_backtest(result, catfile))
-    catfile_stec, full_stec = stec(catfile), full_size_stec(result)
-    write_stec(backtests / "stec.csv", catfile_stec, full_stec)
+    write_curves(backtests / "aep_oep_full_size.csv", figures.full_curves, CURVE_RETURN_PERIODS, figures.full_columns)
+    write_curves(backtests / "aep_oep_catfile.csv", figures.catfile_curves, CATFILE_RETURN_PERIODS,
+                 figures.catfile_columns)
+    write_downsizing(backtests / "downsizing.csv", figures.downsizing)
+    write_stec(backtests / "stec.csv", figures.catfile_stec, figures.full_stec)
 
     write_remetrica_catfile(folder / CATFILE_DIR / catfile_name(peril.parameters), catfile)
     if settings.full_size_catfile:
         write_full_size_catfile(folder / CATFILE_DIR / full_size_catfile_name(peril.parameters), result,
                                 catfile.lob_names)
     if settings.plots:
-        order = [result.curve_names.index(name) for name in catfile.curve_names]
-        full_in_catfile_order = {curve: values[:, order] for curve, values in full_curves.items()}
-        write_plots(folder / PLOTS_DIR, full_in_catfile_order, down_curves, catfile.curve_names)
-    return catfile_stec
+        write_plots(folder / PLOTS_DIR, figures.full_in_catfile_order(), figures.catfile_curves,
+                    figures.catfile_columns)
+    return figures
 
 
 # ------------------------------------------------------------------------------- run summary

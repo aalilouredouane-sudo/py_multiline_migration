@@ -21,7 +21,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 CASES_DIR = REPO / "tests" / "data" / "inputs"
 OUTPUT_ROOT = REPO.parent / "o_py_multiline_migration" / "r_reference"
-R_TOOL = Path("/Users/waelaalilou/Documents/work/multiline/tools/r")
+R_TOOL = REPO.parent.parent / "multiline" / "tools" / "r"   # R tool next to the work folder of the repo
 ENTRY_SCRIPTS = {
     "calibration": R_TOOL / "calibration" / "PS6_multiline_main_eframe_Local.R",
     "helper": R_TOOL / "severity choice" / "PS6_multiline_severity_choice_eframe_Local.R",

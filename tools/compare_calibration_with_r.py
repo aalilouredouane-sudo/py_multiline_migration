@@ -25,6 +25,7 @@ Usage:
 import argparse
 import itertools
 import math
+import os
 import platform
 import subprocess
 import sys
@@ -51,7 +52,8 @@ from multiline.calibration import (  # noqa: E402
 from multiline.frequency import NEGATIVE_BINOMIAL, POISSON, FrequencyModel, minimum_return_period  # noqa: E402
 from multiline.model import Scenario, SeverityLaw  # noqa: E402
 
-DEFAULT_R_FUNCTIONS = Path("/Users/waelaalilou/Documents/work/multiline/tools/r/calibration/02_functions")
+DEFAULT_R_FUNCTIONS = (Path(__file__).resolve().parents[3] / "multiline" / "tools" / "r" / "calibration"
+                       / "02_functions")
 DEFAULT_OUTPUT = REPO_DIR.parent / f"o_{REPO_DIR.name}" / "parity"
 
 PARAMETER_REL_TOL = 1e-10
@@ -370,7 +372,7 @@ def run_comparison(r_functions=DEFAULT_R_FUNCTIONS, output=DEFAULT_OUTPUT):
     meta = {
         "Date": f"{started:%Y-%m-%d %H:%M}",
         "Python tool": f"multiline {__version__} (multiline.calibration, multiline.optimize)",
-        "R tool": f"{Path(r_functions) / '2-fit_scenarios_poisson.R'}, {Path(r_functions) / '2-fit_scenarios_negbin.R'}",
+        "R tool": f"{os.path.relpath(Path(r_functions) / '2-fit_scenarios_poisson.R', REPO_DIR)}, {os.path.relpath(Path(r_functions) / '2-fit_scenarios_negbin.R', REPO_DIR)}",
         "R version": r_version,
         "Python version": f"{platform.python_version()}, numpy {np.__version__}",
         "Grid": f"{len(FREQUENCIES)} frequencies x RP1 {RP1} x RP2/RP1 {RP2_OVER_RP1} x Loss1/threshold "

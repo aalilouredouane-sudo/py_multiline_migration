@@ -31,6 +31,7 @@ Requires R (Rscript) with the packages data.table and dplyr.
 
 import argparse
 import math
+import os
 import platform
 import subprocess
 import sys
@@ -60,7 +61,8 @@ from multiline.oep import oep_loss, oep_return_period  # noqa: E402
 from multiline.simulation import r_quantile_type4, simulate_peril  # noqa: E402
 from tests.builders import write_peril  # noqa: E402
 
-DEFAULT_R_FUNCTIONS = Path("/Users/waelaalilou/Documents/work/multiline/tools/r/calibration/02_functions")
+DEFAULT_R_FUNCTIONS = (Path(__file__).resolve().parents[3] / "multiline" / "tools" / "r" / "calibration"
+                       / "02_functions")
 DEFAULT_OUTPUT = REPO_DIR.parent / f"o_{REPO_DIR.name}" / "parity"
 YEARS = 1_000_000
 RETURN_PERIODS = [5, 10, 20, 50, 100, 200, 250, 500, 1000]
@@ -374,7 +376,7 @@ def run_comparison(r_functions=DEFAULT_R_FUNCTIONS, output=DEFAULT_OUTPUT, years
     meta = {
         "Date": f"{started:%Y-%m-%d %H:%M}",
         "Python tool": f"multiline {__version__} (multiline.simulation)",
-        "R tool": f"{Path(r_functions) / '3-random_loss_generatorfunctions.R'} (multiline_losses, unchanged)",
+        "R tool": f"{os.path.relpath(Path(r_functions) / '3-random_loss_generatorfunctions.R', REPO_DIR)} (multiline_losses, unchanged)",
         "R version": r_version,
         "Python version": f"{platform.python_version()}, numpy {np.__version__}",
         "Grid": f"{len(FREQUENCIES)} frequencies ({', '.join(FREQUENCIES)}) x {len(LOB_SETS)} sets of LoBs "

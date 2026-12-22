@@ -17,13 +17,18 @@ from multiline.checks import catfile_name as checks_catfile_name, peril_status
 from multiline.inputs import LEGACY_USER_CHOICE, MISS_FACTORS_FILE, load_perils, read_parameters, read_run_settings
 from multiline.issues import IssueLog
 from multiline.model import SIMULATION_SEED
-from multiline.downsizing import CatfileError, build_catfile, full_size_stec
+from multiline.downsizing import CatfileError, build_catfile
 from multiline.outputs import SUMMARY_FILE, write_peril_outputs, write_summary
+from multiline.report import build_peril_report, build_run_report
+from multiline.report_excel import write_excel_report
+from multiline.report_html import write_html_report
 from multiline.simulation import TOTAL, check_backtest, describe_backtest, scenario_backtest, simulate_peril
 from multiline.logs import close_logging, get_logger, setup_logging
 
 SNAPSHOT_DIR = "inputs_snapshot"
 CHECKS_FILE = "input_checks.csv"
+REPORT_FILE = "report.html"
+EXCEL_REPORT_FILE = "result_report.xlsx"
 
 
 def find_peril_dirs(inputs_dir):
@@ -106,12 +111,15 @@ def simulate_and_write(name, peril, calibration, settings, output_dir, log, logg
     details["catfile_events"] = catfile.events
     folder = output_dir / name
     try:
-        details["stec"] = write_peril_outputs(folder, peril, calibration, result, backtest, catfile, settings)
+        figures = write_peril_outputs(folder, peril, calibration, result, backtest, catfile, settings)
     except OSError as error:
         log.error("OUT-WRITE", f"outputs not written: {error}", str(folder), hint="close the files open in another "
                   "program and check the free disk space")
         return details
-    details["full_stec"] = full_size_stec(result)
+    details["figures"] = figures
+    details["backtest"] = backtest
+    details["stec"] = figures.catfile_stec
+    details["full_stec"] = figures.full_stec
     details["catfile"] = checks_catfile_name(parameters)
     mean, aep_200, stec_value = details["stec"][TOTAL]
     logger.info(f"    catfile: {catfile.events:,} events in {catfile.years:,} years, event IDs "
@@ -119,6 +127,33 @@ def simulate_and_write(name, peril, calibration, settings, output_dir, log, logg
                 f"STEC {stec_value:,.0f} (AEP 200 {aep_200:,.0f} - mean {mean:,.0f})")
     logger.info(f"    outputs: {folder}")
     return details
+
+
+def write_reports(output_dir, settings, inputs_dir, run_log, perils, calibrations, details, logger):
+    """result_report.xlsx of every downsized peril and report.html of the run. A report that
+    cannot be written is logged as an error; it never stops the run. Return True if report.html
+    was written."""
+    reports = []
+    for name, (peril, log) in perils.items():
+        try:
+            report = build_peril_report(name, peril, log, calibrations.get(name), details.get(name),
+                                        settings.simulated_years)
+        except Exception as error:  # noqa: BLE001 - a report problem must not stop the run
+            logger.error(f"{name}: report content could not be built: {error!r}")
+            report = {"name": name, "status": "ERROR", "issues": []}
+        reports.append(report)
+        if "key" in report:
+            try:
+                write_excel_report(output_dir / name / EXCEL_REPORT_FILE, report)
+            except Exception as error:  # noqa: BLE001
+                logger.error(f"{name}: {EXCEL_REPORT_FILE} could not be written: {error!r}")
+    try:
+        write_html_report(output_dir / REPORT_FILE, build_run_report(settings, inputs_dir, output_dir, run_log,
+                                                                     reports))
+    except Exception as error:  # noqa: BLE001
+        logger.error(f"{REPORT_FILE} could not be written: {error!r}")
+        return False
+    return True
 
 
 def run(inputs_dir, output_dir=None):
@@ -201,6 +236,7 @@ def _run(inputs_dir, output_dir):
         write_summary(output_dir / SUMMARY_FILE, run_log, perils, details)
     except OSError as error:
         logger.error(f"summary.xlsx could not be written: {error}")
+    report_written = write_reports(output_dir, settings, inputs_dir, run_log, perils, calibrations, details, logger)
 
     valid = [name for name, (peril, log) in perils.items() if peril_status(peril, log) != "ERROR"]
     failed = [name for name in perils if name not in valid]
@@ -208,6 +244,8 @@ def _run(inputs_dir, output_dir):
     logger.info("Summary")
     for name, (peril, log) in perils.items():
         logger.info(f"  {name:<30} {peril_status(peril, log)}")
+    if report_written:
+        logger.info(f"Run report: {output_dir / REPORT_FILE}")
     logger.info(f"Run summary: {output_dir / SUMMARY_FILE}")
     logger.info(f"Errors and warnings: {output_dir / CHECKS_FILE}")
     if failed:

@@ -32,6 +32,7 @@ Usage:
 
 import argparse
 import csv
+import os
 import platform
 import sys
 from collections import Counter
@@ -293,7 +294,7 @@ def run_comparison(output=DEFAULT_OUTPUT):
         "R tool": "3-random_loss_generator.R (downsizing, write.csv of the ReMetrica catfile) and "
                   "create_STEC_AEP_OEP_per_lob (3-random_loss_generatorfunctions.R), unchanged",
         "R data": f"full-size and ReMetrica catfiles of the {len(runs)} perils of the R reference runs "
-                  f"({R_OUTPUT_ROOT}); STEC and catfile curves frozen by tools/dump_r_downsizing.R; synthetic "
+                  f"({os.path.relpath(R_OUTPUT_ROOT, REPO_DIR)}); STEC and catfile curves frozen by tools/dump_r_downsizing.R; synthetic "
                   "R case tests/data/r_reference/downsizing",
         "Python version": f"{platform.python_version()}, numpy {np.__version__}",
         "Method": "Python downsizes R's own full-size simulation (8 runs, read from R's fwrite text) and R's "

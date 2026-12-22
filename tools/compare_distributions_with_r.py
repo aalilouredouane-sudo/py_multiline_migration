@@ -18,6 +18,7 @@ Requires R (Rscript) and the Python package mpmath.
 
 import argparse
 import math
+import os
 import platform
 import subprocess
 import sys
@@ -51,7 +52,8 @@ from multiline.inputs import load_peril  # noqa: E402
 from multiline.oep import oep_loss, oep_return_period  # noqa: E402
 from multiline.pipeline import find_peril_dirs  # noqa: E402
 
-DEFAULT_R_FUNCTIONS = Path("/Users/waelaalilou/Documents/work/multiline/tools/r/calibration/02_functions")
+DEFAULT_R_FUNCTIONS = (Path(__file__).resolve().parents[3] / "multiline" / "tools" / "r" / "calibration"
+                       / "02_functions")
 DEFAULT_OUTPUT = REPO_DIR.parent / f"o_{REPO_DIR.name}" / "parity"
 mp.dps = 50
 
@@ -718,7 +720,7 @@ def run_comparison(r_functions=DEFAULT_R_FUNCTIONS, output=DEFAULT_OUTPUT):
     meta = {
         "Date": f"{started:%Y-%m-%d %H:%M}",
         "Python tool": f"multiline {__version__} (multiline.distributions, multiline.frequency, multiline.oep)",
-        "R tool": f"{Path(r_functions) / '0-DistributionS4.R'}, {Path(r_functions) / '1-generalfunctions.R'}",
+        "R tool": f"{os.path.relpath(Path(r_functions) / '0-DistributionS4.R', REPO_DIR)}, {os.path.relpath(Path(r_functions) / '1-generalfunctions.R', REPO_DIR)}",
         "R version": r_version,
         "Python version": f"{platform.python_version()}, numpy {np.__version__}, mpmath {mpmath.__version__}",
         "Exact reference": f"same formulas evaluated with {mp.dps} significant digits (mpmath) from the same "

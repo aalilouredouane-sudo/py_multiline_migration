@@ -56,6 +56,7 @@ DISTRIBUTIONS_PHASE = 2
 CALIBRATION_PHASE = 3
 SIMULATION_PHASE = 4
 DOWNSIZING_PHASE = 5
+REPORT_PHASE = 6
 
 TITLE_FONT = Font(bold=True, size=14, color="00008F")
 HEADER_FONT = Font(bold=True, color="FFFFFF")
@@ -143,7 +144,8 @@ def markdown_tables(path):
 # Section of docs/r_bugs.md holding the other R defects found in each phase
 DEFECT_SECTIONS = {DISTRIBUTIONS_PHASE: "Other defects", CALIBRATION_PHASE: "Other defects of the calibration",
                    SIMULATION_PHASE: "Other defects of the simulation",
-                   DOWNSIZING_PHASE: "Other defects of the downsizing and outputs"}
+                   DOWNSIZING_PHASE: "Other defects of the downsizing and outputs",
+                   REPORT_PHASE: "Other defects of the Result Report"}
 
 
 def r_bug_rows():
@@ -446,7 +448,7 @@ def environment_items(elapsed):
 
     return [
         ("Date", f"{datetime.now():%Y-%m-%d %H:%M}"),
-        ("Python", f"{platform.python_version()} ({platform.platform()})"),
+        ("Python", platform.python_version()),
         ("Packages", ", ".join(f"{name} {version}" for name, version in run_tests.package_versions().items())),
         ("Git commit", f"{commit} (uncommitted changes: {dirty})"),
         ("Test run duration", f"{elapsed:.1f} s for the whole suite"),

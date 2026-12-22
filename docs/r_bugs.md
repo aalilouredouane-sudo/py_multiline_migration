@@ -142,3 +142,15 @@ comparisons, 0 unexplained difference, Excel report in `../o_py_multiline_migrat
 | `2-fit_scenarios.R` | The global `fitting_errors.csv` and `option_choices.csv` are rewritten for each LoB | only the last LoB is kept in these files (the per-LoB files are complete) | one `fitting_errors.csv` with every LoB and law (OUT-002) |
 | `2-fit_frequency_functions.R` (`Frequency.csv`) | The separator and decimal mark of `Frequency.csv` vary between runs: `,` / `.` in mixed/Marine, `;` / `,` in the other R test runs | a file read with the wrong format gives wrong values | always `,` and `.` (decision for every output CSV file) |
 | `3-random_loss_generator.R` (full-size catfile, `fwrite`) | The full-size catfile and the ReMetrica catfile (`write.csv`) round the same losses to 15 significant digits separately; for about 5 % of the events the 15th digit differs | none for ReMetrica (relative gap below 1e-14); seen when the two files are compared | one number format for both files (OUT-001) |
+
+## Other defects of the Result Report
+
+Found while replacing the R Result Report (`4-create_output.R` and the template
+`0_templates/P_XXX_S6_M_ManMade_Result_report_.xlsx`) by `report.html` and
+`<peril>/result_report.xlsx` (phase 6).
+
+| R source | Defect | Effect on the R results | Python |
+|---|---|---|---|
+| `4-create_output.R` | Every result, the whole ReMetrica catfile included (one row per event and LoB), is written as label / value rows in the sheet "Raw data", and only one overflow sheet "Raw data2" is planned when the rows exceed the Excel limit of 1,048,575 | a catfile of more than about 2.1 million event-LoB values (e.g. 450,000 events on 5 LoBs) does not fit in the two sheets: the Result Report cannot be written as expected at the end of a long run | no raw data and no copy of the catfile in the report (decision of 2026-12-21): the catfile is its own CSV file; the report holds summaries only (RPT-008) |
+| `3-random_loss_generator.R` (copy of the catfile for the report) | Above 65,534 events, `res_CF_dwnzd[min(nrow(res_CF_dwnzd), 65534),]` keeps one row (event number 65,534) instead of the first 65,534 rows, and the flag says "Truncated reporting" | the sheet Catfile of the Result Report holds a single event; the ReMetrica catfile CSV is not affected | no copy of the catfile in the report (decision); the CSV is the catfile |
+| `4-create_output.R` | `value = c(as.character(...), ...)` turns every value into text; the template converts it back with `NUMBERVALUE` formulas | the numbers of the report depend on a text round trip and on the Excel formulas of the template | numbers written as numbers (RPT-008) |

@@ -6,9 +6,9 @@ severity approach: per-LoB severities calibrated on two return-period scenarios,
 Gaussian copula between LoBs, miss factors, PML cap, simulation of one million years,
 downsizing to a 50,000-year catfile for ReMetrica.
 
-> **Status: migration phase 5** (input reading and checks, probability distributions,
-> severity calibration, simulation, downsizing, ReMetrica catfile and output files). The
-> automatic result report comes in the next phase.
+> **Status: migration phase 6** (input reading and checks, probability distributions,
+> severity calibration, simulation, downsizing, ReMetrica catfile, output files and
+> automatic report). Finalisation comes in the next phase.
 
 The tool is run locally by entities **without editing any code**: every setting is read
 from the input folder.
@@ -36,6 +36,9 @@ py_multiline_migration/
 │   ├── simulation.py        # simulated event losses, annual AEP / OEP, scenario backtest
 │   ├── downsizing.py        # downsizing to the ReMetrica catfile, STEC, downsizing backtest
 │   ├── outputs.py           # output files of each peril and summary.xlsx
+│   ├── report.py            # content of the reports (one plain dictionary per peril)
+│   ├── report_html.py       # report.html of the run (self-contained, interactive charts)
+│   ├── report_excel.py      # result_report.xlsx of each peril
 │   ├── model.py             # data model of the inputs
 │   ├── issues.py            # collection of input problems
 │   ├── legacy.py            # conversion of legacy (R) input folders
@@ -170,10 +173,12 @@ period, the simulated loss, the scenario and the 95 % Monte Carlo band:
 
 | Output | Content |
 |---|---|
+| `report.html` | report of the run, opens offline in any browser: overview, then per peril the key figures, AEP / OEP charts (catfile and full simulation), inputs, calibration of every LoB, backtests and checks; model limitations and run settings |
 | `run.log` | full log of the run |
 | `summary.xlsx` | one row per peril (status, frequency, events, catfile, STEC), STEC of every LoB, every error and warning |
 | `input_checks.csv` | every error and warning (peril, code, file, location, message, hint) |
 | `inputs_snapshot/` | copy of the inputs used |
+| `<peril>/result_report.xlsx` | short result report of the peril (replaces the R Result Report): key figures in millions, results by column, return periods with chart, inputs, calibration, backtests, checks; chart data in sheet Data |
 | `<peril>/catfile/` | ReMetrica catfile `<year>_<entity>_<peril>_XX_<currency>_<zone>.csv` (same format as the R tool); full-size catfile if asked in the Run sheet |
 | `<peril>/calibration/` | `frequency.csv`, `Severity_<LoB>.csv` (ReMetrica parameters; a custom LoB also has `Severity_<LoB>_table.csv`), `fitting_errors.csv` |
 | `<peril>/backtests/` | `scenarios.csv` (simulated vs scenario losses), `correlations.csv`, `aep_oep_full_size.csv`, `aep_oep_catfile.csv`, `downsizing.csv` (full simulation vs catfile), `stec.csv` |
@@ -193,7 +198,7 @@ python3 tools/build_evidence_package.py     # evidence package of every complete
 The evidence package (`../o_py_multiline_migration/evidence/<timestamp>/`) summarises the
 test results in `test_results_summary.docx` and `evidence_index.xlsx`, with one folder per
 migration phase (Excel evidence workbook, Word summary, R coverage, R bugs fixed; the
-large R vs Python comparisons for the distributions, the calibration and the simulation).
+large R vs Python comparisons for the distributions, the calibration, the simulation and the downsizing).
 
 See [docs/testing.md](docs/testing.md) for the documentation rules of the tests and the
 R reference workflow, and [docs/test_catalogue.md](docs/test_catalogue.md) for the list of
@@ -206,7 +211,8 @@ Reads `parameters.xlsx` and the run settings, finds the peril folders (any folde
 `Multiline_miss_factors.csv`, or a legacy `user_choice` file), copies the inputs to the output
 folder, reads and checks every peril, calibrates, simulates, downsizes and writes the
 outputs of each peril in turn (its simulation is released once written), then writes
-`input_checks.csv`, `summary.xlsx` and the summary. Returns a
+`input_checks.csv`, `summary.xlsx`, the reports and the summary. A report that cannot be
+written is logged as an error and never stops the run. Returns a
 process exit code; errors are logged, never raised to the user.
 
 ### `multiline.inputs`
@@ -297,6 +303,19 @@ Writes the files of each peril (see the output table above) and `summary.xlsx`. 
 ReMetrica catfile is written as R's `write.csv` wrote it (quoted header and model ID,
 numbers with 15 significant digits in R's notation): same text as R for the same values.
 A custom LoB gets its own table file, referenced by a relative name (BUG-008).
+`compute_figures` gathers the AEP / OEP curves, STEC and downsizing backtest of a peril
+once (`PerilFigures`), for the output files and the reports.
+
+### `multiline.report`, `multiline.report_html`, `multiline.report_excel`
+Replace the R Result Report. `report.py` turns each peril (inputs, calibration, figures,
+backtests, issues; a peril in error keeps its issues) into a JSON-ready dictionary: AEP /
+OEP at the 24 return periods of the R report and on a log grid for the charts, STEC of
+every column, the OEP of every fitted law for the calibration charts, and the limitations
+of [docs/limitations.md](docs/limitations.md). `report_html.py` embeds it in one HTML page
+drawn by a small script (text only, no external resource, light and dark mode; every chart
+has a tooltip, keyboard navigation and a table of its values). `report_excel.py` writes the
+short Excel report of each peril (layout of the AXA nuclear model report, native chart).
+The reports show the figures of the output files; they compute nothing new.
 
 ### `multiline.model`, `multiline.issues`, `multiline.legacy`, `multiline.logs`
 Data classes of the inputs; issue collection; legacy folder conversion; logging.
