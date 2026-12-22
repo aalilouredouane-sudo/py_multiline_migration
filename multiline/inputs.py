@@ -544,6 +544,7 @@ def assemble_peril(raw_peril):
         parameters=parameters,
         lobs=lobs,
         correlation=correlation,
+        input_order=[str(name) for name in raw_peril.correlation.columns],
     )
 
 

@@ -55,6 +55,7 @@ REFERENCE_DIR = REPO_DIR / "tests" / "data" / "r_reference"
 DISTRIBUTIONS_PHASE = 2
 CALIBRATION_PHASE = 3
 SIMULATION_PHASE = 4
+DOWNSIZING_PHASE = 5
 
 TITLE_FONT = Font(bold=True, size=14, color="00008F")
 HEADER_FONT = Font(bold=True, color="FFFFFF")
@@ -141,7 +142,8 @@ def markdown_tables(path):
 
 # Section of docs/r_bugs.md holding the other R defects found in each phase
 DEFECT_SECTIONS = {DISTRIBUTIONS_PHASE: "Other defects", CALIBRATION_PHASE: "Other defects of the calibration",
-                   SIMULATION_PHASE: "Other defects of the simulation"}
+                   SIMULATION_PHASE: "Other defects of the simulation",
+                   DOWNSIZING_PHASE: "Other defects of the downsizing and outputs"}
 
 
 def r_bug_rows():
@@ -165,6 +167,7 @@ COMPARISONS = {
     DISTRIBUTIONS_PHASE: ("compare_distributions_with_r", "distributions_*/distributions_r_vs_python.xlsx", "values"),
     CALIBRATION_PHASE: ("compare_calibration_with_r", "calibration_*/calibration_r_vs_python.xlsx", "fits"),
     SIMULATION_PHASE: ("compare_simulation_with_r", "simulation_*/simulation_r_vs_python.xlsx", "comparisons"),
+    DOWNSIZING_PHASE: ("compare_downsizing_with_r", "downsizing_*/downsizing_r_vs_python.xlsx", "comparisons"),
 }
 
 

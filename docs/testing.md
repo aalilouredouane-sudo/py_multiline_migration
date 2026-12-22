@@ -67,7 +67,8 @@ cases, without needing R at test time:
    `../o_py_multiline_migration/r_reference/`.
 3. `python3 tools/extract_r_reference.py` freezes light extracts into
    `tests/data/r_reference/<case>/<peril>/` (fits dumped from the RData by
-   `tools/dump_r_fits.R`, backtests, AEP/OEP, catfile summary).
+   `tools/dump_r_fits.R`, backtests, AEP/OEP, catfile summary, and the ReMetrica catfile
+   itself as `remetrica_catfile.csv`, byte for byte).
 4. `Rscript tools/dump_r_distributions.R <R tool>/02_functions/0-DistributionS4.R
    tests/data/r_reference/distributions` evaluates the R distribution functions (quantile,
    cdf, moments, ReMetrica parameters, generating functions, OEP) on a fixed grid of cases.
@@ -79,6 +80,12 @@ cases, without needing R at test time:
    `quantile(type = 4)` on 8 samples, and `python3 tools/extract_r_event_years.py` freezes
    the event years of the full-size R simulations of the test runs (per peril and per
    pair of perils), both into `tests/data/r_reference/simulation/`.
+7. `Rscript tools/dump_r_downsizing.R <R tool>/02_functions ../o_py_multiline_migration/r_reference/calibration
+   tests/data/r_reference` runs R's downsizing code verbatim on a synthetic simulation
+   (20,000 years, 2,000 catfile years; simulation, catfile, downsizing check and STEC in
+   hexadecimal into `tests/data/r_reference/downsizing/`) and R's
+   `create_STEC_AEP_OEP_per_lob` on the ReMetrica catfile of every R test run (`stec.csv`,
+   `catfile_aep_oep.csv` in `tests/data/r_reference/<case>/<peril>/`).
 
 ## Large comparisons with R (Excel reports)
 
@@ -117,6 +124,15 @@ number of events, simulated correlations. A z-score beyond ±4.5 (probability be
 for a correct simulation) is UNEXPLAINED. Report:
 `../o_py_multiline_migration/parity/simulation_<timestamp>/simulation_r_vs_python.xlsx`.
 
+`tools/compare_downsizing_with_r.py` compares the downsizing exactly: the downsizing is
+deterministic, so Python is applied to R's own simulations (the full-size catfiles of the
+8 R test runs, and the synthetic R case frozen in hexadecimal) and must give R's kept
+years, event IDs, losses, downsizing check, catfile AEP / OEP and STEC, and the same
+catfile text. The only tolerated gap is explained in the report: R's full-size catfile
+holds the losses rounded to 15 digits by `fwrite`, rounded separately from R's own
+outputs (relative gap below 2e-14). No R run is needed. Report:
+`../o_py_multiline_migration/parity/downsizing_<timestamp>/downsizing_r_vs_python.xlsx`.
+
 ## Evidence package per phase
 
 `tools/build_evidence_package.py` runs the whole suite once and writes
@@ -128,7 +144,7 @@ for a correct simulation) is UNEXPLAINED. Report:
 | `evidence_index.xlsx` | sheet Phases (verdict per phase), sheet Tests (every test with its phase) |
 | `phase_<N>_<name>/phase_<N>_evidence.xlsx` | sheets Summary, Tests, Evidence (every recorded check), R coverage, R bugs, Reference data (frozen R results with SHA-256) |
 | `phase_<N>_<name>/phase_<N>_test_results.docx` | Word summary of the phase |
-| `phase_2_distributions/distributions_<ts>/`, `phase_3_calibration/calibration_<ts>/`, `phase_4_simulation/simulation_<ts>/` | large R vs Python comparisons, run while building the package (`--skip-r` reuses the latest ones) |
+| `phase_2_distributions/distributions_<ts>/`, `phase_3_calibration/calibration_<ts>/`, `phase_4_simulation/simulation_<ts>/`, `phase_5_downsizing_and_outputs/downsizing_<ts>/` | large R vs Python comparisons, run while building the package (`--skip-r` reuses the latest ones) |
 | `full_test_run/` | report of the whole run and test catalogue |
 
 A phase is **PROVEN** when all its tests pass and, for the distributions, the calibration

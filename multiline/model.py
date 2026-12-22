@@ -106,10 +106,18 @@ class PerilInputs:
     parameters: PerilParameters
     lobs: dict                # LoB name -> LobInputs, sorted by name
     correlation: pd.DataFrame  # index and columns = LoB names, sorted by name
+    input_order: list = None   # LoB names in the order of the correlation matrix file (catfile columns, as R)
 
     @property
     def lob_names(self):
         return list(self.lobs)
+
+    @property
+    def catfile_lob_names(self):
+        """LoB columns of the catfile: order of the correlation matrix file, as R; by name if unknown."""
+        if self.input_order and sorted(self.input_order) == sorted(self.lobs):
+            return list(self.input_order)
+        return self.lob_names
 
 
 @dataclass

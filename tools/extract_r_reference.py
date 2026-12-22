@@ -11,8 +11,11 @@ the repository. The parity tests only need a few small, stable files per peril:
     downsizing_backtest.csv AEP before / after downsizing
     aep_oep.csv             full-size AEP / OEP per return period
     catfile_summary.csv     row count, sum, max and non-zero count per LoB
+    remetrica_catfile.csv   the ReMetrica catfile itself, copied byte for byte (catfile
+                            format, downsizing and STEC parity)
 
-All CSV files are rewritten in English format (comma separator, dot decimal).
+All CSV files are rewritten in English format (comma separator, dot decimal), except
+remetrica_catfile.csv, kept as R wrote it.
 
 Usage:
     python3 tools/extract_r_reference.py [case ...]      (default: every case found)
@@ -99,6 +102,7 @@ def extract_peril(peril_dir, target_dir):
     summary = summarise_catfile(catfiles[0])
     summary.insert(0, "catfile_name", catfiles[0].name)
     summary.to_csv(target_dir / "catfile_summary.csv", index=False)
+    shutil.copyfile(catfiles[0], target_dir / "remetrica_catfile.csv")
     print(f"  {peril_dir.name}: {len(list(target_dir.iterdir()))} files")
 
 

@@ -112,6 +112,22 @@ def copula_factor(correlation):
 
 # ------------------------------------------------------------------------------------ simulation
 
+def sequential_sums(values, starts):
+    """Sum of the rows of each group (groups start at `starts`), added one by one in row order.
+
+    R (data.table sum by year) adds the events of a year in their order; np.add.reduceat
+    does not always, which changes the last bit of some annual losses. Vectorised over
+    the groups: step k adds the k-th row of every group that has one.
+    """
+    ends = np.r_[starts[1:], len(values)]
+    sizes = ends - starts
+    sums = values[starts].copy()
+    for k in range(1, int(sizes.max()) if len(sizes) else 0):
+        groups = np.flatnonzero(sizes > k)
+        sums[groups] += values[starts[groups] + k]
+    return sums
+
+
 @dataclass
 class SimulationResult:
     lob_names: list
@@ -145,7 +161,7 @@ class SimulationResult:
             if self.events:
                 starts = np.flatnonzero(np.r_[True, np.diff(self.event_years) != 0])
                 rows = self.event_years[starts] - 1
-                aep[rows] = np.add.reduceat(values, starts, axis=0)
+                aep[rows] = sequential_sums(values, starts)
                 oep[rows] = np.maximum.reduceat(values, starts, axis=0)
             self._annual.update(aep=aep, oep=oep)
         return self._annual["aep"], self._annual["oep"]

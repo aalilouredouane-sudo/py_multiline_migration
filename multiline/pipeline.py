@@ -1,8 +1,9 @@
-"""Run orchestration: read and check the inputs of every peril, calibrate and simulate them.
+"""Run orchestration: read and check the inputs of every peril, calibrate, simulate and
+downsize them, and write the outputs.
 
-A peril with an input error, or whose chosen severity law cannot be fitted, is reported
-and skipped; the other perils go on. Downsizing and outputs are plugged in by the next
-migration phases.
+A peril with an input error, whose chosen severity law cannot be fitted, or whose catfile
+cannot be written, is reported and skipped; the other perils go on. The perils are
+simulated one at a time and their simulation is released once its outputs are written.
 """
 
 import csv
@@ -12,11 +13,13 @@ from pathlib import Path
 
 from multiline import __version__
 from multiline.calibration import calibrate_peril, describe_lob
-from multiline.checks import peril_status
+from multiline.checks import catfile_name as checks_catfile_name, peril_status
 from multiline.inputs import LEGACY_USER_CHOICE, MISS_FACTORS_FILE, load_perils, read_parameters, read_run_settings
 from multiline.issues import IssueLog
 from multiline.model import SIMULATION_SEED
-from multiline.simulation import check_backtest, describe_backtest, scenario_backtest, simulate_peril
+from multiline.downsizing import CatfileError, build_catfile, full_size_stec
+from multiline.outputs import SUMMARY_FILE, write_peril_outputs, write_summary
+from multiline.simulation import TOTAL, check_backtest, describe_backtest, scenario_backtest, simulate_peril
 from multiline.logs import close_logging, get_logger, setup_logging
 
 SNAPSHOT_DIR = "inputs_snapshot"
@@ -76,6 +79,46 @@ def log_issues(logger, title, log):
         logger.error(f"  {title}: {issue.describe()}")
     for issue in log.warnings:
         logger.warning(f"  {title}: {issue.describe()}")
+
+
+def simulate_and_write(name, peril, calibration, settings, output_dir, log, logger):
+    """Simulate a calibrated peril, backtest it, downsize it and write its outputs.
+
+    Returns the figures of the run summary; problems go to log (the peril is then in error).
+    """
+    result = simulate_peril(peril, calibration, settings.simulated_years)
+    logger.info(f"- {name}: {result.events:,} events in {result.seconds:.1f} s "
+                f"(copula factor: {result.copula_method})")
+    details = {"frequency": calibration.frequency, "events": result.events}
+    backtest = scenario_backtest(peril, calibration, result)
+    for row in backtest:
+        logger.info(f"    {row.lob}: {describe_backtest(row)}")
+    check_backtest(backtest, result.years, log)
+
+    parameters = peril.parameters
+    try:
+        catfile = build_catfile(result, settings.catfile_years, parameters.first_event_id, parameters.last_event_id,
+                                peril.catfile_lob_names)
+    except CatfileError as error:
+        log.error("OUT-CATFILE", f"catfile not written: {error}", "peril parameters",
+                  hint="increase the last event ID, or check the simulated and catfile years")
+        return details
+    details["catfile_events"] = catfile.events
+    folder = output_dir / name
+    try:
+        details["stec"] = write_peril_outputs(folder, peril, calibration, result, backtest, catfile, settings)
+    except OSError as error:
+        log.error("OUT-WRITE", f"outputs not written: {error}", str(folder), hint="close the files open in another "
+                  "program and check the free disk space")
+        return details
+    details["full_stec"] = full_size_stec(result)
+    details["catfile"] = checks_catfile_name(parameters)
+    mean, aep_200, stec_value = details["stec"][TOTAL]
+    logger.info(f"    catfile: {catfile.events:,} events in {catfile.years:,} years, event IDs "
+                f"{parameters.first_event_id:,} to {parameters.first_event_id + max(catfile.events, 1) - 1:,}; "
+                f"STEC {stec_value:,.0f} (AEP 200 {aep_200:,.0f} - mean {mean:,.0f})")
+    logger.info(f"    outputs: {folder}")
+    return details
 
 
 def run(inputs_dir, output_dir=None):
@@ -141,25 +184,23 @@ def _run(inputs_dir, output_dir):
         log_issues(logger, name, calibration_log)
         log.extend(calibration_log)
 
-    simulations = {}
+    details = {}
     ready = [name for name in checked if peril_status(*perils[name]) != "ERROR"]
     if ready:
         logger.info("")
-        logger.info(f"Simulating {settings.simulated_years:,} years for {len(ready)} peril(s)")
+        logger.info(f"Simulating {settings.simulated_years:,} years and downsizing to {settings.catfile_years:,} "
+                    f"catfile years for {len(ready)} peril(s)")
     for name in ready:
         peril, log = perils[name]
-        simulations[name] = simulate_peril(peril, calibrations[name], settings.simulated_years)
-        result = simulations[name]
-        logger.info(f"- {name}: {result.events:,} events in {result.seconds:.1f} s "
-                    f"(copula factor: {result.copula_method})")
-        backtest = scenario_backtest(peril, calibrations[name], result)
-        for row in backtest:
-            logger.info(f"    {row.lob}: {describe_backtest(row)}")
-        simulation_log = IssueLog()
-        check_backtest(backtest, result.years, simulation_log)
-        log_issues(logger, name, simulation_log)
-        log.extend(simulation_log)
+        peril_log = IssueLog()
+        details[name] = simulate_and_write(name, peril, calibrations[name], settings, output_dir, peril_log, logger)
+        log_issues(logger, name, peril_log)
+        log.extend(peril_log)
     write_issues(output_dir / CHECKS_FILE, run_log, perils)
+    try:
+        write_summary(output_dir / SUMMARY_FILE, run_log, perils, details)
+    except OSError as error:
+        logger.error(f"summary.xlsx could not be written: {error}")
 
     valid = [name for name, (peril, log) in perils.items() if peril_status(peril, log) != "ERROR"]
     failed = [name for name in perils if name not in valid]
@@ -167,10 +208,10 @@ def _run(inputs_dir, output_dir):
     logger.info("Summary")
     for name, (peril, log) in perils.items():
         logger.info(f"  {name:<30} {peril_status(peril, log)}")
-    logger.info(f"Input checks written to {output_dir / CHECKS_FILE}")
+    logger.info(f"Run summary: {output_dir / SUMMARY_FILE}")
+    logger.info(f"Errors and warnings: {output_dir / CHECKS_FILE}")
     if failed:
         logger.error(f"{len(failed)} peril(s) with errors were skipped: {', '.join(failed)}")
     if run_log.has_errors:
         logger.error(f"{len(run_log.errors)} error(s) in parameters.xlsx: see above or in {CHECKS_FILE}")
-    logger.warning("Downsizing and outputs are not implemented yet (migration phase 4).")
     return 1 if failed or run_log.has_errors else 0

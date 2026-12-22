@@ -6,9 +6,9 @@ severity approach: per-LoB severities calibrated on two return-period scenarios,
 Gaussian copula between LoBs, miss factors, PML cap, simulation of one million years,
 downsizing to a 50,000-year catfile for ReMetrica.
 
-> **Status: migration phase 4** (input reading and checks, probability distributions,
-> severity calibration, simulation). Downsizing, catfile and outputs are added in the next
-> phases.
+> **Status: migration phase 5** (input reading and checks, probability distributions,
+> severity calibration, simulation, downsizing, ReMetrica catfile and output files). The
+> automatic result report comes in the next phase.
 
 The tool is run locally by entities **without editing any code**: every setting is read
 from the input folder.
@@ -34,6 +34,8 @@ py_multiline_migration/
 │   ├── calibration.py       # severity laws fitted on the two scenarios of each LoB
 │   ├── optimize.py          # Nelder-Mead minimiser (exact port of R's optim)
 │   ├── simulation.py        # simulated event losses, annual AEP / OEP, scenario backtest
+│   ├── downsizing.py        # downsizing to the ReMetrica catfile, STEC, downsizing backtest
+│   ├── outputs.py           # output files of each peril and summary.xlsx
 │   ├── model.py             # data model of the inputs
 │   ├── issues.py            # collection of input problems
 │   ├── legacy.py            # conversion of legacy (R) input folders
@@ -65,6 +67,8 @@ py_multiline_migration/
 │   ├── r_eval_simulation.R       # R side of the simulation comparison (R's own simulation function)
 │   ├── dump_r_quantiles.R        # freezes R's quantile(type = 4) for the tests
 │   ├── extract_r_event_years.py  # freezes the event years of the full-size R simulations
+│   ├── dump_r_downsizing.R       # freezes R's downsizing and STEC (synthetic case, R catfiles)
+│   ├── compare_downsizing_with_r.py     # exact R / Python comparison of the downsizing and catfile, Excel report
 │   └── extract_r_reference.py    # freezes the R reference extracts
 └── docs/
     ├── testing.md           # test documentation rules
@@ -167,8 +171,16 @@ period, the simulated loss, the scenario and the 95 % Monte Carlo band:
 | Output | Content |
 |---|---|
 | `run.log` | full log of the run |
+| `summary.xlsx` | one row per peril (status, frequency, events, catfile, STEC), STEC of every LoB, every error and warning |
 | `input_checks.csv` | every error and warning (peril, code, file, location, message, hint) |
 | `inputs_snapshot/` | copy of the inputs used |
+| `<peril>/catfile/` | ReMetrica catfile `<year>_<entity>_<peril>_XX_<currency>_<zone>.csv` (same format as the R tool); full-size catfile if asked in the Run sheet |
+| `<peril>/calibration/` | `frequency.csv`, `Severity_<LoB>.csv` (ReMetrica parameters; a custom LoB also has `Severity_<LoB>_table.csv`), `fitting_errors.csv` |
+| `<peril>/backtests/` | `scenarios.csv` (simulated vs scenario losses), `correlations.csv`, `aep_oep_full_size.csv`, `aep_oep_catfile.csv`, `downsizing.csv` (full simulation vs catfile), `stec.csv` |
+| `<peril>/plots/` | AEP and OEP of the full simulation and of the catfile, total and each LoB (if asked in the Run sheet) |
+
+`<peril>` is the path of the peril folder in the input folder. Every CSV file uses `,` as
+separator and `.` as decimal mark.
 
 ### Tests
 
@@ -192,7 +204,9 @@ tests.
 ### `multiline.pipeline`
 Reads `parameters.xlsx` and the run settings, finds the peril folders (any folder holding
 `Multiline_miss_factors.csv`, or a legacy `user_choice` file), copies the inputs to the output
-folder, reads and checks every peril, writes `input_checks.csv` and the summary. Returns a
+folder, reads and checks every peril, calibrates, simulates, downsizes and writes the
+outputs of each peril in turn (its simulation is released once written), then writes
+`input_checks.csv`, `summary.xlsx` and the summary. Returns a
 process exit code; errors are logged, never raised to the user.
 
 ### `multiline.inputs`
@@ -266,6 +280,23 @@ stream, derived from the fixed seed and its entity, peril, zone and currency cod
 used the same seed for every peril, BUG-007). Random numbers differ from R's, so the
 parity is statistical: checked against the exact model and against R's own simulation
 (`tools/compare_simulation_with_r.py`, no unexplained difference).
+
+### `multiline.downsizing`
+Port of the downsizing of `3-random_loss_generator.R`: the simulated years are sorted by
+total AEP and one in k is kept (k = simulated years / catfile years), renumbered in
+simulated order; the catfile holds their events with a loss, numbered from the first
+event ID of the peril (an overflow of the ID range is an error), with the LoBs in the
+order of the correlation matrix file. STEC = AEP at RP 200 − mean annual loss of the
+catfile, on the catfile years of the run (R assumed 50,000, BUG-009); downsizing backtest
+of the AEP and OEP of the total and of each LoB. Annual losses add the events of a year
+in their order, as R. Identical to R bit for bit on R's own simulations
+(`tools/compare_downsizing_with_r.py`).
+
+### `multiline.outputs`
+Writes the files of each peril (see the output table above) and `summary.xlsx`. The
+ReMetrica catfile is written as R's `write.csv` wrote it (quoted header and model ID,
+numbers with 15 significant digits in R's notation): same text as R for the same values.
+A custom LoB gets its own table file, referenced by a relative name (BUG-008).
 
 ### `multiline.model`, `multiline.issues`, `multiline.legacy`, `multiline.logs`
 Data classes of the inputs; issue collection; legacy folder conversion; logging.

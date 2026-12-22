@@ -362,7 +362,7 @@ class TestBacktest(TraceableTestCase):
             SIM-PRECISION written to input_checks.csv.
         Source: migration plan (phase 4).
         Expected: with 10,000 simulated years, both perils simulated (log "Simulating
-            10,000 years for 2 peril(s)" and one backtest line per LoB and return period:
+            10,000 years and downsizing to 1,000 catfile years for 2 peril(s)" and one backtest line per LoB and return period:
             RP1, RP2 and RP 200 when it is not RP2),
             SIM-PRECISION rows in input_checks.csv, exit code 0.
         """
@@ -377,7 +377,7 @@ class TestBacktest(TraceableTestCase):
             with open(output / "input_checks.csv", encoding="utf-8") as handle:
                 codes = [row["code"] for row in csv.DictReader(handle)]
         self.check_equal("exit code", exit_code, 0)
-        self.check_true("simulation announced", any("Simulating 10,000 years for 2 peril(s)" in line
+        self.check_true("simulation announced", any("Simulating 10,000 years and downsizing to 1,000 catfile years for 2 peril(s)" in line
                                                     for line in logs.output))
         backtest_lines = [line for line in logs.output if line.startswith("INFO") and ": RP " in line]
         self.check_equal("backtest lines (2 perils x 7: RP1, RP2 and RP 200 unless it is RP2)", len(backtest_lines), 14)

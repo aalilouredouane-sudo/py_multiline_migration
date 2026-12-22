@@ -259,6 +259,65 @@ PHASES = [
         ],
         "bugs": ["BUG-007"],
     },
+    {
+        "id": 5,
+        "name": "Downsizing and outputs",
+        "scope": (
+            "Downsizing of the full simulation to the ReMetrica catfile (same years, events, event IDs and file "
+            "format as R), STEC and AEP / OEP of the catfile, downsizing backtest, and the output files of each "
+            "peril (calibration files for ReMetrica, backtests, catfile, optional full-size catfile and plots) "
+            "plus summary.xlsx for the run. Exact parity with R on R's own simulations; statistical parity of "
+            "the STEC on the R test runs."
+        ),
+        "python": ["multiline/downsizing.py", "multiline/outputs.py",
+                   "multiline/pipeline.py (downsizing and outputs step)",
+                   "multiline/simulation.py (sequential_sums)", "multiline/model.py (catfile_lob_names)",
+                   "tools/dump_r_downsizing.R", "tools/compare_downsizing_with_r.py",
+                   "tools/extract_r_reference.py (remetrica_catfile.csv)"],
+        "tests": (_ids("DWN", range(1, 6)) + _ids("OUT", range(1, 5)) + ["PAR-004", "PAR-005", "PAR-006", "REF-006"]
+                  + _ids("BUG", [8, 9])),
+        "r_coverage": [
+            ("3-random_loss_generator.R", "downsizing: order(AEP), one year in k, renumbered years",
+             "downsizing.kept_years, build_catfile", "Migrated", "", "DWN-001, DWN-002, PAR-004"),
+            ("3-random_loss_generator.R", "catfile events: rowSums > 0, EventID = eventIDmin + i - 1, "
+                                          "LoB columns in correlation file order",
+             "downsizing.build_catfile, PerilInputs.catfile_lob_names", "Migrated", "", "DWN-002, PAR-004, OUT-003"),
+            ("3-random_loss_generator.R", "check of the number of events against eventIDmax (commented out)",
+             "CatfileError -> OUT-CATFILE", "Fixed", "an overflow is an error on the peril, never silent",
+             "DWN-003, OUT-004"),
+            ("3-random_loss_generator.R", "write.csv of the ReMetrica catfile (Remetrica/<year>_<entity>_<legal "
+                                          "entity>_<peril>_XX_<currency>_<zone>.csv)",
+             "outputs.write_remetrica_catfile, checks.catfile_name", "Migrated",
+             "same text as R; legal entity removed from the name (decision)", "OUT-001, OUT-003"),
+            ("3-random_loss_generator.R", "fwrite of the full-size catfile",
+             "outputs.write_full_size_catfile (Run setting)", "Migrated", "optional, as in R", "OUT-003"),
+            ("3-random_loss_generator.R", "Catfile downsizing step - AEP check (total AEP, RPs, mean, sd)",
+             "downsizing.downsizing_backtest -> backtests/downsizing.csv", "Migrated",
+             "also OEP and every LoB", "PAR-004"),
+            ("3-random_loss_generatorfunctions.R", "get_AEP_OEP / create_STEC_AEP_OEP_per_lob: sum of the events "
+                                                   "of a year in their order",
+             "simulation.sequential_sums", "Migrated", "bit-for-bit", "DWN-004, PAR-005"),
+            ("3-random_loss_generatorfunctions.R", "create_STEC_AEP_OEP_per_lob (STEC, catfile AEP / OEP)",
+             "downsizing.stec, catfile_curves -> backtests/stec.csv, aep_oep_catfile.csv", "Fixed",
+             "BUG-009: the catfile years of the run instead of 50,000", "BUG-009, DWN-005, PAR-005, PAR-006"),
+            ("3-random_loss_generator.R", "Simulated RPs check, Full simulation size AEP and OEP, "
+                                          "Simul. correl. check (CSV)",
+             "backtests/scenarios.csv, aep_oep_full_size.csv, correlations.csv", "Replaced",
+             "one file per check, AEP and OEP (R's file held the OEP only), English CSV format", "OUT-003"),
+            ("3-random_loss_generatorfunctions.R", "plot_AEP_OEP (jpeg)", "outputs.write_plots (PNG, Run setting)",
+             "Replaced", "full simulation against catfile, total and each LoB", "OUT-003"),
+            ("0-DistributionS4.R", "get.name, write.distr", "outputs.write_severity (Severity_<LoB>.csv)", "Fixed",
+             "BUG-008: one table file per custom LoB, relative name", "OUT-002, BUG-008"),
+            ("2-fit_frequency_functions.R", "writeFrequency (Frequency.csv)", "outputs.write_frequency",
+             "Migrated", "variance added (BUG-004); English CSV format", "OUT-002"),
+            ("2-fit_scenarios.R", "fitting_errors.csv, option_choices.csv", "calibration/fitting_errors.csv",
+             "Replaced", "one file for all LoBs (R's global files were overwritten by each LoB)", "OUT-002"),
+            ("3-random_loss_generator.R", "save.image (RData)", "-", "Dropped (decision)", "RData removed", "-"),
+            ("PS6_multiline_main_eframe_Local.R", "Result Report (Excel)", "-", "Planned (phase 6)",
+             "automatic report; summary.xlsx meanwhile", "-"),
+        ],
+        "bugs": ["BUG-008", "BUG-009"],
+    },
 ]
 
 

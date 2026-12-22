@@ -152,6 +152,37 @@ class TestReferenceExtracts(TraceableTestCase):
         self.check_equal("perils with an R full-size OEP curve",
                          len(list(REFERENCE_DIR.glob("*/*/aep_oep.csv"))), 8)
 
+    def test_downsizing_reference_is_complete(self):
+        """[REF-006] The frozen R downsizing reference covers the synthetic case and every R test run
+
+        Purpose: PAR-004, PAR-005, PAR-006, BUG-009 and OUT-001 rely on frozen R results; a
+            truncated reference would reduce the coverage silently.
+        Source: tests/data/r_reference/downsizing/ (tools/dump_r_downsizing.R) and, for each
+            R test run, remetrica_catfile.csv (tools/extract_r_reference.py, copied byte for
+            byte), stec.csv and catfile_aep_oep.csv (tools/dump_r_downsizing.R).
+        Expected: synthetic case: 6,021 simulated events, 563 catfile events, 27 rows of the
+            downsizing check (25 return periods, mean, standard deviation), 12 STEC values
+            (3 statistics x total and 3 LoBs); 8 R catfiles whose event counts match
+            catfile_summary.csv, each with stec.csv (3 x (1 + LoBs) values) and
+            catfile_aep_oep.csv (1,001 return periods, AEP and OEP of the total and of each LoB).
+        """
+        folder = REFERENCE_DIR / "downsizing"
+        self.check_equal("synthetic simulated events", len(pd.read_csv(folder / "simulation.csv")), 6_021)
+        self.check_equal("synthetic catfile events", len(pd.read_csv(folder / "r_catfile.csv")), 563)
+        self.check_equal("downsizing check rows", len(pd.read_csv(folder / "r_downsizing_check.csv")), 27)
+        self.check_equal("synthetic STEC values", len(pd.read_csv(folder / "r_stec_50000.csv")), 12)
+        catfiles = sorted(REFERENCE_DIR.glob("*/*/remetrica_catfile.csv"))
+        self.check_equal("R catfiles", len(catfiles), 8)
+        for path in catfiles:
+            run = f"{path.parts[-3]}/{path.parts[-2]}"
+            catfile = pd.read_csv(path)
+            lobs = len(catfile.columns) - 3
+            summary = pd.read_csv(path.parent / "catfile_summary.csv")
+            self.check_equal(f"{run}: catfile events", len(catfile), int(summary["event_rows"].iloc[0]))
+            self.check_equal(f"{run}: STEC values", len(pd.read_csv(path.parent / "stec.csv")), 3 * (1 + lobs))
+            curves = pd.read_csv(path.parent / "catfile_aep_oep.csv")
+            self.check_equal(f"{run}: catfile curves", curves.shape, (1001, 1 + 2 * (1 + lobs)))
+
 
 if __name__ == "__main__":
     unittest.main()
