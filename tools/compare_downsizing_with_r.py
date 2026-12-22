@@ -276,7 +276,10 @@ def run_comparison(output=DEFAULT_OUTPUT):
     work = Path(output) / f"downsizing_{started:%Y%m%d_%H%M%S}"
     work.mkdir(parents=True, exist_ok=True)
     rows = []
-    runs = sorted(R_OUTPUT_ROOT.glob("*/outputs/*/Central/Outputs/3.Reporting/Remetrica"))
+    # the R runs whose STEC and catfile curves were frozen by tools/dump_r_downsizing.R (the test cases);
+    # other R runs (e.g. the real example) are compared end to end by compare_end_to_end_with_r.py
+    runs = sorted(path for path in R_OUTPUT_ROOT.glob("*/outputs/*/Central/Outputs/3.Reporting/Remetrica")
+                  if (REFERENCE_DIR / path.parents[5].name / path.parents[3].name / "stec.csv").is_file())
     if not runs:
         raise SystemExit(f"No R reference run found in {R_OUTPUT_ROOT}: run tools/run_r_reference.py first")
     for remetrica in runs:

@@ -87,16 +87,21 @@ def write_csv(path, header, rows):
 
 # ------------------------------------------------------------------------------- catfiles
 
+# Line ending of the catfiles: Windows (CRLF), as R wrote them on the entities' PCs (decision of 2026-12-22).
+# The other CSV files use the csv module default, also CRLF.
+CATFILE_EOL = "\r\n"
+
+
 def write_remetrica_catfile(path, catfile):
-    """ReMetrica catfile in R's write.csv format (row.names = FALSE)."""
+    """ReMetrica catfile in R's write.csv format (row.names = FALSE), Windows line endings."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     header = ",".join(f'"{name}"' for name in ["Model_ID", "Year", "EventID", *catfile.lob_names])
     with open(path, "w", newline="", encoding="utf-8") as handle:
-        handle.write(header + "\n")
+        handle.write(header + CATFILE_EOL)
         for year, event_id, losses in zip(catfile.event_years, catfile.event_ids, catfile.losses):
             cells = [f'"{MODEL_ID}"', str(int(year)), str(int(event_id)), *(r_number(x) for x in losses)]
-            handle.write(",".join(cells) + "\n")
+            handle.write(",".join(cells) + CATFILE_EOL)
     return path
 
 
@@ -112,11 +117,11 @@ def write_full_size_catfile(path, result, lob_names):
     path.parent.mkdir(parents=True, exist_ok=True)
     columns = [result.lob_names.index(name) for name in lob_names]
     with open(path, "w", newline="", encoding="utf-8") as handle:
-        handle.write(",".join(["Year", "EventID", *lob_names, TOTAL]) + "\n")
+        handle.write(",".join(["Year", "EventID", *lob_names, TOTAL]) + CATFILE_EOL)
         for event, (year, losses) in enumerate(zip(result.event_years, result.losses), start=1):
             values = losses[columns]
             cells = [str(int(year)), str(event), *(r_number(x) for x in values), r_number(values.sum())]
-            handle.write(",".join(cells) + "\n")
+            handle.write(",".join(cells) + CATFILE_EOL)
     return path
 
 

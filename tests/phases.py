@@ -366,6 +366,38 @@ PHASES = [
         ],
         "bugs": [],
     },
+    {
+        "id": 7,
+        "name": "Finalisation",
+        "scope": (
+            "Robustness on the entities' Windows PCs (folder names, path length, Excel lock files, output "
+            "folder, console, unexpected errors, Python version and package installation, optional "
+            "run_multiline.bat launcher), Windows line endings of the catfiles, end-to-end runs on the test "
+            "cases and on the real example, final R / Python parity, written list of the differences with R, "
+            "code review and documentation."
+        ),
+        "python": ["main.py (check_python_version, ensure_dependencies)", "run_multiline.bat", ".gitattributes",
+                   "multiline/inputs.py (safe_folder_name, peril_folder)", "multiline/logs.py (SafeStreamHandler)",
+                   "multiline/pipeline.py (path lengths, snapshot, safety net)", "multiline/outputs.py (CATFILE_EOL)",
+                   "multiline/inputs.py (peril named after the input folder when it is the peril folder)",
+                   "tools/run_r_reference.py (input folder outside the repository)",
+                   "tools/compare_end_to_end_with_r.py"],
+        "tests": _ids("WIN", range(1, 9)) + _ids("E2E", range(1, 4)) + ["APP-008"],
+        "r_coverage": [
+            ("PS6_multiline_main_eframe_Local.R", "hard-coded Windows paths of the eFrame local runs",
+             "main.py [input folder], run_multiline.bat", "Replaced",
+             "no path to edit; double-click or drop an input folder on the launcher", "WIN-008"),
+            ("3-random_loss_generator.R", "write.csv / fwrite of the catfiles on Windows (CRLF line endings)",
+             "outputs.CATFILE_EOL", "Migrated", "same bytes as R on the entities' PCs", "OUT-001, OUT-003"),
+            ("PS6_multiline_main_eframe_Local.R", "whole run: loop over the peril folders, calibration, "
+                                                  "simulation, downsizing, outputs",
+             "pipeline.run", "Migrated", "end-to-end parity on the 3 test cases and the real example "
+                                         "(tools/compare_end_to_end_with_r.py)", "E2E-001, E2E-003"),
+            ("PS6_multiline_main_eframe_Local.R", "set.seed(Target.year): same results for the same inputs",
+             "SIMULATION_SEED", "Fixed", "fixed seed, one stream per peril (BUG-007)", "E2E-002"),
+        ],
+        "bugs": [],
+    },
 ]
 
 

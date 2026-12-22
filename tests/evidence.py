@@ -15,15 +15,48 @@ timestamped test report; plain "python -m unittest" still runs every test.
 """
 
 import math
+import os
 import re
+import tempfile
 import unittest
 from collections import defaultdict
+from pathlib import Path
 
-TEST_ID_PATTERN = re.compile(r"^\[(?P<id>[A-Z]{3}-\d{3})\]\s+(?P<title>\S.*)$")
+TEST_ID_PATTERN = re.compile(r"^\[(?P<id>[A-Z][A-Z0-9]{2}-\d{3})\]\s+(?P<title>\S.*)$")
 DOC_FIELDS = ("Purpose", "Source", "Expected")
 
 # test id (unittest id, e.g. "tests.test_x.Class.test_y") -> list of evidence rows
 EVIDENCE = defaultdict(list)
+
+
+def _local_prefixes():
+    """Folders of this machine that must not appear in the stored evidence, longest first."""
+    repo = Path(__file__).resolve().parents[1]
+    temp = Path(tempfile.gettempdir())
+    prefixes = {
+        str(temp): "<tmp>", os.path.realpath(temp): "<tmp>",
+        str(repo): "<repo>", str(repo.parent): "<work>",
+        str(Path.home()): "~",
+    }
+    return sorted(prefixes.items(), key=lambda item: len(item[0]), reverse=True)
+
+
+LOCAL_PREFIXES = _local_prefixes()
+
+
+def portable(value):
+    """Value to store as evidence: local folders (temporary, repository, home) replaced by
+    <tmp>, <repo>, <work> or ~, so the evidence does not depend on the machine."""
+    if isinstance(value, Path):
+        value = str(value)
+    if isinstance(value, str):
+        for prefix, name in LOCAL_PREFIXES:
+            value = value.replace(prefix, name)
+        return value
+    if isinstance(value, (list, tuple)) and any(isinstance(item, (str, Path)) for item in value):
+        return type(value)(portable(item) for item in value) if isinstance(value, list) else \
+            tuple(portable(item) for item in value)
+    return value
 
 
 class TestDocError(ValueError):
@@ -80,9 +113,9 @@ class TraceableTestCase(unittest.TestCase):
     def _record(self, quantity, expected, actual, tolerance, passed, abs_diff=None, rel_diff=None):
         EVIDENCE[self.id()].append(
             {
-                "quantity": quantity,
-                "expected": expected,
-                "actual": actual,
+                "quantity": portable(quantity),
+                "expected": portable(expected),
+                "actual": portable(actual),
                 "abs_diff": abs_diff,
                 "rel_diff": rel_diff,
                 "tolerance": tolerance,

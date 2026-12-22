@@ -6,9 +6,10 @@ severity approach: per-LoB severities calibrated on two return-period scenarios,
 Gaussian copula between LoBs, miss factors, PML cap, simulation of one million years,
 downsizing to a 50,000-year catfile for ReMetrica.
 
-> **Status: migration phase 6** (input reading and checks, probability distributions,
-> severity calibration, simulation, downsizing, ReMetrica catfile, output files and
-> automatic report). Finalisation comes in the next phase.
+> **Status: migration complete (phase 7, finalisation)**: input reading and checks,
+> probability distributions, severity calibration, simulation, downsizing, ReMetrica
+> catfile, output files, automatic report, Windows robustness and the final parity with
+> the R tool. Every difference with R is listed in [docs/r_differences.md](docs/r_differences.md).
 
 The tool is run locally by entities **without editing any code**: every setting is read
 from the input folder.
@@ -18,6 +19,7 @@ from the input folder.
 ```
 py_multiline_migration/
 ├── main.py                  # entry point: python main.py [path/to/inputs]
+├── run_multiline.bat        # optional Windows launcher (double-click, or drop an input folder on it)
 ├── requirements.txt
 ├── templates/
 │   └── parameters.xlsx      # blank parameter workbook to copy into an input folder
@@ -72,9 +74,11 @@ py_multiline_migration/
 │   ├── extract_r_event_years.py  # freezes the event years of the full-size R simulations
 │   ├── dump_r_downsizing.R       # freezes R's downsizing and STEC (synthetic case, R catfiles)
 │   ├── compare_downsizing_with_r.py     # exact R / Python comparison of the downsizing and catfile, Excel report
+│   ├── compare_end_to_end_with_r.py     # final parity: whole R tool vs whole Python tool, Excel report
 │   └── extract_r_reference.py    # freezes the R reference extracts
 └── docs/
     ├── testing.md           # test documentation rules
+    ├── r_differences.md     # every difference between the R tool and the Python tool, justified
     ├── r_bugs.md            # bugs of the R tool found and fixed by the migration
     ├── limitations.md       # known limitations of the model (to review after the migration)
     └── test_catalogue.md    # generated catalogue of all tests
@@ -103,7 +107,9 @@ inputs/
   case ignored). A peril folder is a folder holding `Multiline_miss_factors.csv`.
 - **Legacy format**: a peril folder not listed in the Perils sheet but holding
   `user_choice/user_choice_parameters.xlsx` is still read, and the default run settings are
-  used when `parameters.xlsx` is absent. Convert a legacy folder once with
+  used when `parameters.xlsx` is absent. A legacy input folder that is itself a peril folder
+  (as the example of the R tool) can be run as it is: the peril is named after the folder.
+  Convert a legacy folder once with
   `python tools/convert_legacy_inputs.py <legacy_folder> <new_folder>`.
 
 ### Parameter workbook `parameters.xlsx`
@@ -145,6 +151,9 @@ but the run ends with exit code 1.
 | `CHK-PARAM-MISSING`, `CHK-PARAM-VALUE`, `CHK-FREQUENCY` | peril parameters valid; warning when variance < mean |
 | `CHK-EVENT-IDS`, `CHK-CATFILE-NAME` | event ID range large enough; perils write distinct catfiles |
 | `CHK-RUN-SETTINGS`, `CHK-LEGACY-AOC` | valid run settings; legacy AoC request ignored |
+| `CHK-RUN-NAME` (warning) | a run name Windows refuses as a folder name (`< > : " / \ | ? *`, trailing dot, CON, NUL...) is corrected |
+| `RUN-PATH-LENGTH` (warning) | an output path is longer than the 259 characters Windows accepts by default: choose a shorter output folder |
+| `RUN-SNAPSHOT` (warning) | the copy of the inputs is incomplete (a file open in another program); the run goes on |
 | `CHK-PERIL-ROW`, `CHK-PERIL-FOLDER`, `CHK-PERIL-NOT-LISTED` | Perils sheet: one row per folder, each with a folder; listed folders exist and hold the CSV files; every peril folder listed |
 
 After the checks, each peril without error is calibrated:
@@ -164,12 +173,21 @@ period, the simulated loss, the scenario and the 95 % Monte Carlo band:
 
 ## User guide
 
-1. Install Python 3.11 or later. Missing packages are installed at the first run.
+1. Install Python 3.11 or later (Windows: from python.org; the installer also installs the
+   `py` launcher). Missing packages are installed at the first run; if the installation
+   fails (proxy, rights), the message gives the command to type once, or ask your IT support.
 2. Prepare the input folder: one folder per peril with its CSV files, and
    `templates/parameters.xlsx` copied to the root. Fill its Run sheet and one row of the
    Perils sheet per peril folder, until both statuses show ✔.
-3. Run `python main.py path/to/inputs`.
-4. Read the summary printed at the end; details are in the output folder:
+3. Run the tool, either way:
+   - from a command prompt in the tool folder: `python main.py path\to\inputs`
+     (`py main.py path\to\inputs` on Windows if `python` is not found);
+   - optionally on Windows, double-click `run_multiline.bat` (runs the `inputs` folder next
+     to it) or drop an input folder on it; the window stays open at the end.
+4. Read the summary printed at the end, then open `report.html` in the output folder.
+   Exit code: 0 success, 1 errors in the inputs or the outputs (reported in the log and
+   `input_checks.csv`), 2 unexpected error (send `run.log` to the model owner).
+   Details are in the output folder:
 
 | Output | Content |
 |---|---|
@@ -198,7 +216,10 @@ python3 tools/build_evidence_package.py     # evidence package of every complete
 The evidence package (`../o_py_multiline_migration/evidence/<timestamp>/`) summarises the
 test results in `test_results_summary.docx` and `evidence_index.xlsx`, with one folder per
 migration phase (Excel evidence workbook, Word summary, R coverage, R bugs fixed; the
-large R vs Python comparisons for the distributions, the calibration, the simulation and the downsizing).
+large R vs Python comparisons for the distributions, the calibration, the simulation, the
+downsizing and the whole tool). The whole-tool comparison needs the R reference runs, made
+once with `python3 tools/run_r_reference.py all` (and `python3 tools/run_r_reference.py
+<input folder>` for the real example).
 
 See [docs/testing.md](docs/testing.md) for the documentation rules of the tests and the
 R reference workflow, and [docs/test_catalogue.md](docs/test_catalogue.md) for the list of
@@ -318,4 +339,13 @@ short Excel report of each peril (layout of the AXA nuclear model report, native
 The reports show the figures of the output files; they compute nothing new.
 
 ### `multiline.model`, `multiline.issues`, `multiline.legacy`, `multiline.logs`
-Data classes of the inputs; issue collection; legacy folder conversion; logging.
+Data classes of the inputs; issue collection; legacy folder conversion; logging (console
+messages that a Windows console cannot show are written with "?" instead of failing).
+
+### Windows robustness
+The entities run the tool on Windows. Run names are made valid folder names, paths longer
+than Windows accepts are announced, Excel lock files (`~$...`) are ignored, an output folder
+that cannot be created or an unexpected error gives a clear message (the details go to
+`run.log`), `main.py` checks the Python version and explains a failed package installation,
+and the catfiles use Windows line endings as R wrote them. The whole suite also passes on
+Python 3.11, the oldest version supported.

@@ -18,7 +18,8 @@ from multiline.inputs import LEGACY_USER_CHOICE, MISS_FACTORS_FILE, load_perils,
 from multiline.issues import IssueLog
 from multiline.model import SIMULATION_SEED
 from multiline.downsizing import CatfileError, build_catfile
-from multiline.outputs import SUMMARY_FILE, write_peril_outputs, write_summary
+from multiline.outputs import (BACKTESTS_DIR, CALIBRATION_DIR, CATFILE_DIR, PLOTS_DIR, SUMMARY_FILE,
+                               full_size_catfile_name, severity_table_name, write_peril_outputs, write_summary)
 from multiline.report import build_peril_report, build_run_report
 from multiline.report_excel import write_excel_report
 from multiline.report_html import write_html_report
@@ -29,6 +30,7 @@ SNAPSHOT_DIR = "inputs_snapshot"
 CHECKS_FILE = "input_checks.csv"
 REPORT_FILE = "report.html"
 EXCEL_REPORT_FILE = "result_report.xlsx"
+WINDOWS_MAX_PATH = 259     # longest file path Windows accepts by default (260 with the terminating null)
 
 
 def find_peril_dirs(inputs_dir):
@@ -58,12 +60,55 @@ def resolve_output_dir(inputs_dir, settings, now=None):
     return base / f"{run_name}_{now:%Y%m%d_%H%M%S}"
 
 
+def excluded_from_snapshot(inputs_dir, output_dir):
+    """Folders never copied into the inputs snapshot: the run folder and, when the output folder
+    is inside the input folder, the output folder itself (it holds the previous runs)."""
+    inputs_dir, output_dir = Path(inputs_dir).resolve(), Path(output_dir).resolve()
+    excluded = {output_dir}
+    if inputs_dir in output_dir.parent.parents:
+        excluded.add(output_dir.parent)
+    return excluded
+
+
+def snapshot_paths(inputs_dir, output_dir):
+    """Paths of the inputs snapshot (copy of every input file)."""
+    inputs_dir, output_dir = Path(inputs_dir), Path(output_dir)
+    excluded = excluded_from_snapshot(inputs_dir, output_dir)
+    return [output_dir / SNAPSHOT_DIR / path.relative_to(inputs_dir) for path in inputs_dir.rglob("*")
+            if path.is_file() and not path.name.startswith("~$")
+            and not any(folder in path.resolve().parents for folder in excluded)]
+
+
+def peril_output_paths(output_dir, name, peril):
+    """Longest paths among the files written for a peril (catfiles, LoB files, plots, report)."""
+    folder = Path(output_dir) / name
+    parameters = peril.parameters
+    paths = [folder / CATFILE_DIR / full_size_catfile_name(parameters),
+             folder / CATFILE_DIR / checks_catfile_name(parameters),
+             folder / BACKTESTS_DIR / "aep_oep_full_size.csv", folder / EXCEL_REPORT_FILE]
+    for lob in peril.lobs:
+        paths += [folder / CALIBRATION_DIR / severity_table_name(lob), folder / PLOTS_DIR / f"aep_oep_{lob}.png"]
+    return paths
+
+
+def check_path_lengths(paths, log, what):
+    """Warning RUN-PATH-LENGTH when a path is longer than Windows accepts by default."""
+    long_paths = sorted((str(path) for path in paths if len(str(path)) > WINDOWS_MAX_PATH), key=len)
+    if long_paths:
+        log.warning("RUN-PATH-LENGTH", f"{len(long_paths)} {what} path(s) longer than {WINDOWS_MAX_PATH} "
+                    f"characters (longest: {len(long_paths[-1])}, {long_paths[-1]})", what,
+                    hint="Windows may refuse to write them: choose a shorter output folder in the Run sheet "
+                         "of parameters.xlsx, or shorter folder names")
+    return bool(long_paths)
+
+
 def snapshot_inputs(inputs_dir, output_dir):
     """Copy the input folder into the outputs (traceability, future year-on-year analysis)."""
+    excluded = excluded_from_snapshot(inputs_dir, output_dir)
     output_dir = output_dir.resolve()
 
     def ignore(folder, names):
-        return [name for name in names if (Path(folder) / name).resolve() == output_dir or name.startswith("~$")]
+        return [name for name in names if (Path(folder) / name).resolve() in excluded or name.startswith("~$")]
 
     shutil.copytree(inputs_dir, output_dir / SNAPSHOT_DIR, ignore=ignore)
 
@@ -156,10 +201,24 @@ def write_reports(output_dir, settings, inputs_dir, run_log, perils, calibration
     return True
 
 
+UNEXPECTED_ERROR_EXIT_CODE = 2
+
+
 def run(inputs_dir, output_dir=None):
-    """Run the model on every peril of inputs_dir. Return a process exit code (0 = success)."""
+    """Run the model on every peril of inputs_dir. Return a process exit code: 0 success,
+    1 errors in the inputs or the outputs (reported), 2 unexpected error (details in run.log)."""
     try:
         return _run(Path(inputs_dir), output_dir)
+    except KeyboardInterrupt:
+        get_logger().error("Run interrupted by the user.")
+        return UNEXPECTED_ERROR_EXIT_CODE
+    except Exception:  # noqa: BLE001 - last safety net: a clear message instead of a raw traceback
+        logger = get_logger()
+        logger.debug("Unexpected error", exc_info=True)
+        logger.error("Unexpected error: the run stopped. Please send run.log (output folder) to the model "
+                     "owner; the details of the error are at its end (if no run.log was written, send the "
+                     "messages above).")
+        return UNEXPECTED_ERROR_EXIT_CODE
     finally:
         close_logging()
 
@@ -175,6 +234,13 @@ def _run(inputs_dir, output_dir):
     workbook = read_parameters(inputs_dir, run_log)
     settings = read_run_settings(inputs_dir, run_log, workbook) if workbook else None
     output_dir = Path(output_dir) if output_dir else resolve_output_dir(inputs_dir, settings)
+    try:
+        output_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        logger.error(f"Output folder cannot be created: {output_dir} ({error.strerror or error}). Check that the "
+                     "drive is available and that you may write there, or choose another output folder in the "
+                     "Run sheet of parameters.xlsx.")
+        return 1
     logger = setup_logging(output_dir / "run.log")
     logger.info(f"Multiline model v{__version__}")
     logger.info(f"Inputs : {inputs_dir}")
@@ -191,10 +257,18 @@ def _run(inputs_dir, output_dir):
         log_issues(logger, "parameters", run_log)
         logger.error(f"No peril folder found in {inputs_dir} (a peril folder holds {MISS_FACTORS_FILE})")
         return 1
-    snapshot_inputs(inputs_dir, output_dir)
+    check_path_lengths(snapshot_paths(inputs_dir, output_dir), run_log, "inputs snapshot")
+    try:
+        snapshot_inputs(inputs_dir, output_dir)
+    except (OSError, shutil.Error) as error:
+        run_log.warning("RUN-SNAPSHOT", f"the copy of the inputs is incomplete: {error}", SNAPSHOT_DIR,
+                        hint="close the input files open in another program; the run goes on")
 
     logger.info(f"Reading and checking {len(peril_dirs)} peril folder(s)")
     perils = load_perils(inputs_dir, peril_dirs, settings, workbook, run_log)
+    for name, (peril, log) in perils.items():
+        if peril is not None:
+            check_path_lengths(peril_output_paths(output_dir, name, peril), log, "output")
     log_issues(logger, "parameters", run_log)
     for name, (peril, log) in perils.items():
         status = peril_status(peril, log)

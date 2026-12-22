@@ -8,10 +8,9 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 
-from multiline.checks import catfile_name
 from multiline.downsizing import CatfileError
 from multiline.frequency import FrequencyModel
-from multiline.outputs import (full_size_catfile_name, r_number, severity_table_name, write_calibration,
+from multiline.outputs import (r_number, severity_table_name, write_calibration,
                                write_frequency, write_remetrica_catfile)
 from multiline.pipeline import run
 from tests.builders import BASE_CUSTOM, write_peril, write_run_settings
@@ -45,7 +44,9 @@ class TestCatfileFormat(TraceableTestCase):
             1234567.1234567891 -> "1234567.12345679", 0.1 -> "0.1", 2.5e-07 -> "2.5e-07",
             0.0001 -> "1e-04"; Python rewriting the values of each of the 8 R catfiles
             gives R's file text character for character (header, quoted model ID,
-            years, event IDs, losses).
+            years, event IDs, losses), with Windows line endings (CRLF) as R wrote them
+            on the entities' PCs (decision of 2026-12-22); a synthetic catfile has CRLF
+            after every line and no bare LF.
         """
         cases = {0.0: "0", 1e6: "1e+06", 1e5: "1e+05", 123456.0: "123456", 1234567.1234567891: "1234567.12345679",
                  0.1: "0.1", 2.5e-07: "2.5e-07", 1e-4: "1e-04"}
@@ -54,10 +55,17 @@ class TestCatfileFormat(TraceableTestCase):
         runs = r_catfile_runs()
         with tempfile.TemporaryDirectory() as tmp:
             for case, peril in runs:
-                expected = (R_REFERENCE / case / peril / "remetrica_catfile.csv").read_bytes()
+                # R reference files were written with LF; on the entities' Windows PCs R wrote CRLF
+                expected = (R_REFERENCE / case / peril / "remetrica_catfile.csv").read_bytes().replace(b"\r\n", b"\n")
+                expected = expected.replace(b"\n", b"\r\n")
                 written = write_remetrica_catfile(Path(tmp) / f"{case}_{peril}.csv", r_catfile(case, peril))
                 self.check_true(f"{case}/{peril}: catfile text identical to R's", written.read_bytes() == expected)
         self.check_equal("R catfiles rewritten", len(runs), 8)
+        with tempfile.TemporaryDirectory() as tmp:
+            case, peril = runs[0]
+            data = write_remetrica_catfile(Path(tmp) / "eol.csv", r_catfile(case, peril)).read_bytes()
+            self.check_true("every line ends with CRLF", data.endswith(b"\r\n")
+                            and data.count(b"\n") == data.count(b"\r\n"))
 
 
 class TestCalibrationFiles(TraceableTestCase):
@@ -153,7 +161,8 @@ class TestRunOutputs(TraceableTestCase):
             listed in PERIL_FILES, the ReMetrica catfile named as R (without the legal
             entity) with Model_ID, Year, EventID then the LoBs in the correlation file
             order, years within 1..1,000 and IDs from the first event ID, and the
-            full-size catfile Ren<year>_..._fullsize_catfile.csv; plots: 5 PNG (total + 4
+            full-size catfile Ren<year>_..._fullsize_catfile.csv with Windows line endings
+            (CRLF, as R's fwrite on Windows); plots: 5 PNG (total + 4
             LoBs) for the first peril; summary.xlsx with the sheets Perils (2 rows, catfile
             events and STEC > 0), STEC (2 x 5 rows) and Issues.
         """
@@ -187,6 +196,9 @@ class TestRunOutputs(TraceableTestCase):
                                  list(range(first_id, first_id + len(frame))))
                 self.check_true(f"{name}: Model_ID quoted", (folder / "catfile" / remetrica).read_text()
                                 .splitlines()[1].startswith('"Local_MM_v.1",'))
+            full_size = [path for path in (output / "first" / "catfile").iterdir()
+                         if path.name.endswith("_fullsize_catfile.csv")][0].read_bytes()
+            self.check_true("full-size catfile in CRLF", full_size.count(b"\n") == full_size.count(b"\r\n") > 1)
             self.check_true("full-size catfile name", any(path.name.startswith("Ren2027_") and
                                                          path.name.endswith("_fullsize_catfile.csv")
                                                          for path in (output / "first" / "catfile").iterdir()))

@@ -28,9 +28,9 @@ Usage:
 import argparse
 import hashlib
 import importlib
+import os
 import re
 import shutil
-import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -57,6 +57,7 @@ CALIBRATION_PHASE = 3
 SIMULATION_PHASE = 4
 DOWNSIZING_PHASE = 5
 REPORT_PHASE = 6
+FINALISATION_PHASE = 7
 
 TITLE_FONT = Font(bold=True, size=14, color="00008F")
 HEADER_FONT = Font(bold=True, color="FFFFFF")
@@ -170,6 +171,7 @@ COMPARISONS = {
     CALIBRATION_PHASE: ("compare_calibration_with_r", "calibration_*/calibration_r_vs_python.xlsx", "fits"),
     SIMULATION_PHASE: ("compare_simulation_with_r", "simulation_*/simulation_r_vs_python.xlsx", "comparisons"),
     DOWNSIZING_PHASE: ("compare_downsizing_with_r", "downsizing_*/downsizing_r_vs_python.xlsx", "comparisons"),
+    FINALISATION_PHASE: ("compare_end_to_end_with_r", "end_to_end_*/end_to_end_r_vs_python.xlsx", "comparisons"),
 }
 
 
@@ -205,7 +207,7 @@ def r_comparison(phase, phase_dir, skip_r):
             return None, {}, None, f"no R comparison available: run tools/{module_name}.py"
         path = phase_dir / source.parent.name / source.name
         shutil.copytree(source.parent, path.parent)
-        note = f"copied from {source.parent} (R not run: {'--skip-r' if skip_r else 'Rscript not found'})"
+        note = f"copied from {os.path.relpath(source.parent, REPO_DIR)} (R not run: {'--skip-r' if skip_r else 'Rscript not found'})"
     counts, python_checks = comparison_counts(path)
     return path, counts, python_checks, note
 
@@ -395,7 +397,8 @@ def write_summary_docx(path, title, results, counts, environment):
     run.font.color.rgb = RGBColor(0x00, 0x61, 0x00) if proven else RGBColor(0x9C, 0x00, 0x06)
     document.add_paragraph(
         "A phase is PROVEN when every test of the phase passes"
-        " and, for the distributions, the calibration and the simulation, when the large comparison with the R"
+        " and, for the distributions, the calibration, the simulation, the downsizing and the end-to-end run,"
+        " when the large comparison with the R"
         " tool has no unexplained difference (and, for the distributions, every Python value equals the exact"
         " value). The full detail of each test (purpose, source, expected result, every recorded check) is in"
         " the Excel workbook of the phase.")

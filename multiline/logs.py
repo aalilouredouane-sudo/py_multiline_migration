@@ -11,6 +11,24 @@ def get_logger(name=None):
     return logging.getLogger(LOGGER_NAME if name is None else f"{LOGGER_NAME}.{name}")
 
 
+class SafeStreamHandler(logging.StreamHandler):
+    """Console handler that never fails on a character the console cannot show (e.g. a
+    Windows console in cp1252 and a LoB name in another script): the character becomes '?'."""
+
+    def format(self, record):
+        text = super().format(record)
+        encoding = getattr(self.stream, "encoding", None)
+        if encoding:
+            try:
+                text.encode(encoding)
+            except (UnicodeEncodeError, LookupError):
+                try:
+                    text = text.encode(encoding, "replace").decode(encoding)
+                except LookupError:
+                    pass
+        return text
+
+
 def setup_logging(log_file=None):
     """Send INFO messages to the console and DEBUG messages to log_file (if given)."""
     logger = get_logger()
@@ -21,7 +39,7 @@ def setup_logging(log_file=None):
         logger.removeHandler(handler)
         handler.close()
 
-    console = logging.StreamHandler()
+    console = SafeStreamHandler()
     console.setLevel(logging.INFO)
     console.setFormatter(logging.Formatter("%(levelname)-7s %(message)s"))
     console._multiline_handler = True

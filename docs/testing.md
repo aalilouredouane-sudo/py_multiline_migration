@@ -37,6 +37,7 @@ identifier is used twice.
 | `DWN` | downsizing |
 | `OUT` | output files (catfile, CSV) |
 | `RPT` | automatic report (report.html, result_report.xlsx) |
+| `WIN` | robustness on Windows PCs (names, paths, locks, console, launcher) |
 | `BCK` | backtests |
 | `PAR` | parity with the R tool |
 | `BUG` | non-regression of R bugs fixed in Python |
@@ -134,6 +135,18 @@ holds the losses rounded to 15 digits by `fwrite`, rounded separately from R's o
 outputs (relative gap below 2e-14). No R run is needed. Report:
 `../o_py_multiline_migration/parity/downsizing_<timestamp>/downsizing_r_vs_python.xlsx`.
 
+`tools/compare_end_to_end_with_r.py` is the final parity session: the whole Python tool is
+run on the inputs of every R reference run (the 3 test cases and the real example
+`granularity1`, run by R with `python3 tools/run_r_reference.py <input folder>`), with the
+same settings, and every deliverable is compared with R's. Deterministic ones exactly
+(frequency, ReMetrica severity parameters, laws, catfile name, columns, model ID, event
+IDs); random ones with z-scores of two independent samples, ±4.5 as above (catfile events,
+mean annual loss, AEP and OEP at RP 200 and STEC of the total and every LoB, scenario
+losses, simulated correlations). Power: a 5 % bias of the losses is detected on the total
+of each peril; at LoB level the 50,000-year catfiles are too noisy for 5 %, the LoBs being
+proven exactly in phases 2 to 5. Report:
+`../o_py_multiline_migration/parity/end_to_end_<timestamp>/end_to_end_r_vs_python.xlsx`.
+
 ## Evidence package per phase
 
 `tools/build_evidence_package.py` runs the whole suite once and writes
@@ -145,11 +158,12 @@ outputs (relative gap below 2e-14). No R run is needed. Report:
 | `evidence_index.xlsx` | sheet Phases (verdict per phase), sheet Tests (every test with its phase) |
 | `phase_<N>_<name>/phase_<N>_evidence.xlsx` | sheets Summary, Tests, Evidence (every recorded check), R coverage, R bugs, Reference data (frozen R results with SHA-256) |
 | `phase_<N>_<name>/phase_<N>_test_results.docx` | Word summary of the phase |
-| `phase_2_distributions/distributions_<ts>/`, `phase_3_calibration/calibration_<ts>/`, `phase_4_simulation/simulation_<ts>/`, `phase_5_downsizing_and_outputs/downsizing_<ts>/` | large R vs Python comparisons, run while building the package (`--skip-r` reuses the latest ones) |
+| `phase_2_distributions/distributions_<ts>/`, `phase_3_calibration/calibration_<ts>/`, `phase_4_simulation/simulation_<ts>/`, `phase_5_downsizing_and_outputs/downsizing_<ts>/`, `phase_7_finalisation/end_to_end_<ts>/` | large R vs Python comparisons, run while building the package (`--skip-r` reuses the latest ones) |
 | `full_test_run/` | report of the whole run and test catalogue |
 
-A phase is **PROVEN** when all its tests pass and, for the distributions, the calibration
-and the simulation, the comparison with R has no UNEXPLAINED difference (and, for the
+A phase is **PROVEN** when all its tests pass and, for the distributions, the calibration,
+the simulation, the downsizing and the end-to-end run, the comparison with R has no
+UNEXPLAINED difference (and, for the
 distributions, every Python value equals the exact value).
 
 The phases, their tests and their coverage of the R tool (migrated, replaced, fixed,

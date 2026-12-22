@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -165,6 +166,37 @@ class TestPipeline(TraceableTestCase):
             run_rows = [row for row in rows if row["peril"] == "(run)" and row["code"] == "CHK-PERIL-FOLDER"]
             self.check_equal("run-level error", len(run_rows), 1)
             self.check_true("Excel row given", run_rows[0]["location"].startswith("row "), run_rows[0])
+
+    def test_output_folder_inside_the_inputs(self):
+        """[APP-008] An output folder inside the input folder is never copied into the inputs snapshot
+
+        Purpose: an entity may choose an output folder inside its input folder (Run sheet,
+            relative path); each run must not copy the previous runs (catfiles included)
+            into its inputs snapshot, nor read them as inputs.
+        Source: migration plan (inputs snapshot for traceability, phase 1); found in the
+            code review of phase 7.
+        Expected: output folder "outputs" (relative: inside the input folder), two runs
+            of the same inputs: exit code 0 twice, two run folders; the snapshot of the
+            second run holds Aviation and parameters.xlsx only (no "outputs"); one peril
+            read each time.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            inputs = Path(tmp) / "inputs"
+            write_peril(inputs / "Aviation")
+            write_run_settings(inputs, {"simulated_years": 10_000, "catfile_years": 1_000, "plots": "No",
+                                        "output_folder": "outputs"})
+            codes = []
+            for _ in range(2):
+                with self.assertLogs("multiline", level="INFO") as logs:
+                    codes.append(run(inputs))
+                self.check_true("one peril read", any("Reading and checking 1 peril folder(s)" in line
+                                                      for line in logs.output))
+                time.sleep(1.1)   # run folders are named to the second
+            runs = sorted((inputs / "outputs").iterdir())
+            self.check_equal("exit codes", codes, [0, 0])
+            self.check_equal("run folders", len(runs), 2)
+            self.check_equal("snapshot of the second run", sorted(p.name for p in (runs[1] / "inputs_snapshot").iterdir()),
+                             ["Aviation", "parameters.xlsx"])
 
 
 if __name__ == "__main__":

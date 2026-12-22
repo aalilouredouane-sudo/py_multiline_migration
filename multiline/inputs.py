@@ -202,6 +202,24 @@ def read_parameters(inputs_dir, log):
     return workbook
 
 
+# Characters Windows refuses in a file or folder name, and its reserved names
+WINDOWS_FORBIDDEN_CHARACTERS = '<>:"/\\|?*'
+WINDOWS_RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
+                          *(f"LPT{i}" for i in range(1, 10))}
+
+
+def safe_folder_name(text, default="run"):
+    """A folder name valid on Windows: forbidden and control characters replaced by '_', no
+    trailing dot or space, reserved names (CON, NUL, COM1...) suffixed with '_'."""
+    name = "".join("_" if ch in WINDOWS_FORBIDDEN_CHARACTERS or ord(ch) < 32 else ch for ch in str(text))
+    name = name.strip().rstrip(". ")
+    if not name:
+        return default
+    if name.split(".")[0].upper() in WINDOWS_RESERVED_NAMES:
+        name = f"{name}_"
+    return name
+
+
 def read_run_settings(inputs_dir, log, workbook=None):
     """Run settings from the Run sheet of parameters.xlsx, or the defaults when the file is absent.
 
@@ -233,8 +251,12 @@ def read_run_settings(inputs_dir, log, workbook=None):
             return None
         return folder if folder.is_absolute() else (inputs_dir / folder).resolve()
 
+    run_name = safe_folder_name(values["run_name"])
+    if run_name != str(values["run_name"]).strip():
+        log.warning("CHK-RUN-NAME", f"run name '{values['run_name']}' is not a valid folder name on Windows: "
+                    f"'{run_name}' is used", file, hint='avoid < > : " / \\ | ? * and a trailing dot')
     settings = RunSettings(
-        run_name=values["run_name"],
+        run_name=run_name,
         output_dir=absolute(values["output_folder"]),
         simulated_years=values["simulated_years"],
         catfile_years=values["catfile_years"],
@@ -548,9 +570,17 @@ def assemble_peril(raw_peril):
     )
 
 
-def peril_name(peril_dir, inputs_dir):
-    """Name of a peril: its folder path relative to the input folder, with forward slashes."""
+def peril_folder(peril_dir, inputs_dir):
+    """Folder of a peril relative to the input folder, with forward slashes ("." for the input folder)."""
     return Path(peril_dir).relative_to(inputs_dir).as_posix()
+
+
+def peril_name(peril_dir, inputs_dir):
+    """Name of a peril (and of its output folder): its folder path relative to the input folder,
+    with forward slashes; the name of the input folder when the input folder is itself the peril
+    folder (a legacy R input folder run as it is)."""
+    folder = peril_folder(peril_dir, inputs_dir)
+    return (Path(inputs_dir).resolve().name or "peril") if folder == "." else folder
 
 
 def _load_peril(peril_dir, name, peril_row):
@@ -574,14 +604,15 @@ def load_peril(peril_dir, inputs_dir=None):
     workbook = read_parameters(inputs_dir, log)
     if workbook is None:
         return None, log
-    peril, peril_log = _load_peril(peril_dir, name, workbook.peril_rows.get(folder_key(name)))
+    peril, peril_log = _load_peril(peril_dir, name,
+                                   workbook.peril_rows.get(folder_key(peril_folder(peril_dir, inputs_dir))))
     log.issues.extend(peril_log.issues)
     return (None if log.has_errors else peril), log
 
 
 def check_listed_folders(inputs_dir, peril_dirs, workbook, log):
     """Report the rows of the Perils sheet whose folder is missing or holds no peril files."""
-    found = {folder_key(peril_name(peril_dir, inputs_dir)) for peril_dir in peril_dirs}
+    found = {folder_key(peril_folder(peril_dir, inputs_dir)) for peril_dir in peril_dirs}
     for key, (row, _, folder) in workbook.peril_rows.items():
         if key in found:
             continue
@@ -604,7 +635,10 @@ def load_perils(inputs_dir, peril_dirs, settings, workbook, run_log):
     check_listed_folders(inputs_dir, peril_dirs, workbook, run_log)
     perils = {}
     for peril_dir in peril_dirs:
+        folder = peril_folder(peril_dir, inputs_dir)
         name = peril_name(peril_dir, inputs_dir)
-        perils[name] = _load_peril(peril_dir, name, workbook.peril_rows.get(folder_key(name)))
+        if name in perils:          # input folder named like one of its peril sub-folders
+            name = folder
+        perils[name] = _load_peril(peril_dir, name, workbook.peril_rows.get(folder_key(folder)))
     check_run_inputs(settings, perils)
     return perils
