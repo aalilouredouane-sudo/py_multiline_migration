@@ -191,7 +191,7 @@ period, the simulated loss, the scenario and the 95 % Monte Carlo band:
 
 | Output | Content |
 |---|---|
-| `report.html` | report of the run, opens offline in any browser: overview, then per peril the key figures, AEP / OEP charts (catfile and full simulation), inputs, calibration of every LoB, backtests and checks; model limitations and run settings |
+| `report.html` | report of the run, opens offline in any browser: overview with one card per peril (status, STEC, AEP / OEP 200, small AEP curve), then per peril the key figures and four tabs: Results (AEP / OEP charts of the catfile and the full simulation), Calibration of every LoB, Backtests (targets against the 95 % band) and Inputs; checks, model limitations and run settings |
 | `run.log` | full log of the run |
 | `summary.xlsx` | one row per peril (status, frequency, events, catfile, STEC), STEC of every LoB, every error and warning |
 | `input_checks.csv` | every error and warning (peril, code, file, location, message, hint) |
@@ -333,8 +333,9 @@ backtests, issues; a peril in error keeps its issues) into a JSON-ready dictiona
 OEP at the 24 return periods of the R report and on a log grid for the charts, STEC of
 every column, the OEP of every fitted law for the calibration charts, and the limitations
 of [docs/limitations.md](docs/limitations.md). `report_html.py` embeds it in one HTML page
-drawn by a small script (text only, no external resource, light and dark mode; every chart
-has a tooltip, keyboard navigation and a table of its values). `report_excel.py` writes the
+drawn by a small script (text only, no external resource, light and dark mode, a print
+layout with every tab shown; every chart has a tooltip, keyboard navigation and a table of
+its values; amounts of the HTML tables in millions, full amounts in `result_report.xlsx`). `report_excel.py` writes the
 short Excel report of each peril (layout of the AXA nuclear model report, native chart).
 The reports show the figures of the output files; they compute nothing new.
 
