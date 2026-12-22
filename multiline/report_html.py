@@ -7,8 +7,9 @@ figures and four tabs: Results (AEP / OEP of the catfile against the full simula
 values at the return periods of the R Result Report), Calibration (OEP of every fitted
 law against the scenarios, one card per LoB), Backtests (simulated value and 95 % band
 against each target, correlation, downsizing) and Inputs; the model limitations and the
-run settings. The content is the JSON of multiline.report, embedded in the page and drawn
-by a small script: interactive charts (crosshair and tooltip, also with the keyboard),
+run settings. A run with the perils of several entities is shown by entity (overview,
+navigation, order of the sections); a run of one entity is shown without grouping. The
+content is the JSON of multiline.report, embedded in the page and drawn by a small script: interactive charts (crosshair and tooltip, also with the keyboard),
 every value also in a table, light and dark mode, a print layout with every tab shown.
 """
 
@@ -125,7 +126,13 @@ h4 { margin: 18px 0 8px; font-size: 14px; font-weight: 600; }
 .pcard::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--good); }
 .pcard.WARNING::before { background: var(--warning); } .pcard.ERROR::before { background: var(--critical); }
 .pcard .row1 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.pcard .name { font-size: 16px; font-weight: 650; }
+.pcard .name { font-size: 16px; font-weight: 650; min-width: 0; overflow-wrap: anywhere; }
+.pcard .row1 .badge { flex: none; }
+.ehead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 28px 0 0; padding-bottom: 8px;
+         border-bottom: 1px solid var(--grid); }
+.ehead b { font-size: 17px; font-weight: 650; }
+.ehead span { color: var(--ink-3); font-size: 12.5px; }
+.ehead + .pgrid { margin-top: 14px; }
 .pcard .where { color: var(--ink-3); font-size: 12px; margin-top: 2px; }
 .pcard .stec { margin-top: 12px; display: flex; align-items: baseline; gap: 6px; }
 .pcard .stec b { font-size: 30px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
@@ -449,8 +456,8 @@ function sparkline(p) {
 function perilCard(p, index) {
   const i = p.inputs || {}, k = p.key;
   const card = el("a", {class: "pcard " + p.status, href: "#peril-" + index},
-    el("div", {class: "row1"}, el("span", {class: "name", text: p.name}), badge(p.status)),
-    el("div", {class: "where", text: [i.entity, i.zone, i.currency_code].filter(Boolean).join(" \u00b7 ")}));
+    el("div", {class: "row1"}, el("span", {class: "name", text: shortName(p)}), badge(p.status)),
+    el("div", {class: "where", text: [GROUPED ? null : i.entity, i.zone, i.currency_code].filter(Boolean).join(" \u00b7 ")}));
   if (!k) { card.append(el("div", {class: "empty", text: "Not simulated: see the checks."})); return card; }
   card.append(el("div", {class: "stec"}, el("b", {text: millions(k.stec)}), el("span", {text: "M " + i.currency_code + " STEC"})),
     el("div", {class: "kv"},
@@ -542,17 +549,48 @@ function bandChart(rows) {
   return wrap;
 }
 
+// ---------------------------------------------------------------- entities
+// A run with perils of several entities is shown by entity (overview, navigation, order of the
+// sections), each peril named without its entity folder; a run of one entity is shown as is.
+const ENTITY_UNKNOWN = "Inputs not read";
+const GROUPS = (() => {
+  const groups = new Map();
+  R.perils.forEach((p, i) => {
+    const entity = (p.inputs && p.inputs.entity) || ENTITY_UNKNOWN;
+    if (!groups.has(entity)) groups.set(entity, []);
+    groups.get(entity).push(i);
+  });
+  const known = [...groups].filter(([entity]) => entity !== ENTITY_UNKNOWN);
+  return groups.has(ENTITY_UNKNOWN) ? [...known, [ENTITY_UNKNOWN, groups.get(ENTITY_UNKNOWN)]] : known;
+})();
+const GROUPED = GROUPS.filter(([entity]) => entity !== ENTITY_UNKNOWN).length > 1;
+function shortName(p) {
+  const entity = p.inputs && p.inputs.entity;
+  if (!GROUPED || !entity) return p.name;
+  const prefix = entity.toLowerCase() + "/";
+  return p.name.toLowerCase().startsWith(prefix) && p.name.length > prefix.length ? p.name.slice(prefix.length) : p.name;
+}
+
 // ---------------------------------------------------------------- page
 function overview() {
   const perils = R.perils;
   const count = s => perils.filter(p => p.status === s).length;
   const card = el("section", {class: "card", id: "overview"}, el("h2", {text: "Run overview"}),
-    el("div", {class: "sub", text: "One card per peril: STEC in millions of the peril currency, the AEP curve of the catfile below."}));
+    el("div", {class: "sub", text: (GROUPED ? "One card per peril, by entity" : "One card per peril") + ": STEC in millions of the peril currency, the AEP curve of the catfile below."}));
   card.append(el("div", {class: "tiles"}, statusTile("ALL", "Perils", perils.length, "in the run"),
                  statusTile("OK", "OK", count("OK"), "no warning"),
                  statusTile("WARNING", "Warnings", count("WARNING"), "run, check the warnings"),
                  statusTile("ERROR", "Errors", count("ERROR"), "skipped, no catfile")));
-  card.append(el("div", {class: "pgrid"}, perils.map((p, i) => perilCard(p, i))));
+  if (!GROUPED) card.append(el("div", {class: "pgrid"}, perils.map((p, i) => perilCard(p, i))));
+  for (const [entity, members] of GROUPED ? GROUPS : []) {
+    const currencies = [...new Set(members.map(i => (perils[i].inputs || {}).currency_code).filter(Boolean))];
+    const issues = ["WARNING", "ERROR"].map(s => [s, members.filter(i => perils[i].status === s).length]).filter(([, n]) => n);
+    card.append(el("div", {class: "ehead"}, el("b", {text: entity}),
+      el("span", {text: [members.length + (members.length > 1 ? " perils" : " peril"), ...currencies].join(" \u00b7 ")}),
+      issues.map(([s, n]) => el("span", {}, el("span", {class: "icon " + s, text: ICON[s] + " "}),
+                                n + " " + s.toLowerCase() + (n > 1 ? "s" : "")))),
+      el("div", {class: "pgrid"}, members.map(i => perilCard(perils[i], i))));
+  }
   card.append(el("div", {class: "note", text: "Perils are independent: their figures are not added. " +
     "STEC = AEP at RP 200 minus the mean annual loss, on the ReMetrica catfile."}));
   if (R.run_issues.length) card.append(el("div", {class: "callout"}, issueList(R.run_issues)));
@@ -693,7 +731,7 @@ function inputsBlock(p) {
 
 function perilSection(p, index) {
   const card = el("section", {class: "card", id: "peril-" + index});
-  card.append(el("h2", {}, p.name, badge(p.status)));
+  card.append(el("h2", {}, shortName(p), badge(p.status)));
   const i = p.inputs;
   if (!i) {
     card.append(el("div", {class: "sub", text: "The inputs of this peril could not be read."}), el("div", {class: "callout"}, issueList(p.issues)));
@@ -747,7 +785,8 @@ function settings() {
 // ---------------------------------------------------------------- header, nav (scroll-spy), sections
 document.getElementById("title").textContent = R.title;
 const meta = document.getElementById("meta");
-for (const part of ["Run name: " + R.run_name, R.date, "model v" + R.version, R.perils.length + " perils"]) meta.append(el("span", {text: part}));
+for (const part of ["Run name: " + R.run_name, R.date, "model v" + R.version,
+                    GROUPED ? GROUPS.length + " entities" : null, R.perils.length + " perils"]) if (part) meta.append(el("span", {text: part}));
 const pills = document.getElementById("pills");
 for (const s of ["OK", "WARNING", "ERROR"]) {
   const n = R.perils.filter(p => p.status === s).length;
@@ -756,14 +795,19 @@ for (const s of ["OK", "WARNING", "ERROR"]) {
 if (R.run_issues.length) pills.append(el("span", {class: "pill"}, el("span", {class: "icon WARNING", text: ICON.WARNING}),
   R.run_issues.length + " run check" + (R.run_issues.length > 1 ? "s" : "")));
 const nav = document.getElementById("nav");
-nav.append(el("a", {href: "#overview", text: "Run overview"}), el("div", {class: "group", text: "Perils"}));
-R.perils.forEach((p, i) => nav.append(el("a", {href: "#peril-" + i},
-  el("span", {class: "icon " + p.status, text: ICON[p.status] || ""}), p.name)));
+nav.append(el("a", {href: "#overview", text: "Run overview"}));
+for (const [entity, members] of GROUPED ? GROUPS : [["Perils", R.perils.map((_, i) => i)]]) {
+  nav.append(el("div", {class: "group", text: entity}));
+  for (const i of members) nav.append(el("a", {href: "#peril-" + i},
+    el("span", {class: "icon " + R.perils[i].status, text: ICON[R.perils[i].status] || ""}), shortName(R.perils[i])));
+}
 nav.append(el("div", {class: "group", text: "About"}), el("a", {href: "#limitations", text: "Limitations"}),
            el("a", {href: "#settings", text: "Run settings"}));
 const main = document.getElementById("main");
 main.append(overview());
-R.perils.forEach((p, i) => main.append(perilSection(p, i)));
+for (const [, members] of GROUPED ? GROUPS : [["", R.perils.map((_, i) => i)]]) {
+  for (const i of members) main.append(perilSection(R.perils[i], i));
+}
 main.append(limitations(), settings());
 const links = [...nav.querySelectorAll("a")];
 function spy() {

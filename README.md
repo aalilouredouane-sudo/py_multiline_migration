@@ -57,6 +57,7 @@ py_multiline_migration/
 ├── tools/
 │   ├── convert_legacy_inputs.py  # converts a legacy input folder to the current format
 │   ├── make_templates.py         # regenerates templates/parameters.xlsx
+│   ├── generate_sample_inputs.py # sample input folder: 6 entities, 1 to 6 perils each, 1 to 20 LoBs per peril
 │   ├── run_tests.py              # runs the tests and stores the test report
 │   ├── build_evidence_package.py # evidence package per migration phase (Excel + Word)
 │   ├── run_r_reference.py        # runs the legacy R tool on a test case
@@ -105,6 +106,12 @@ inputs/
 - **Peril folders are listed in `parameters.xlsx`** (sheet Perils, column "Peril folder",
   path relative to the input folder, e.g. `Marine` or `AXA France/Marine`; `/` or `\`,
   case ignored). A peril folder is a folder holding `Multiline_miss_factors.csv`.
+- **Several entities**: one input folder can hold the perils of several entities, with
+  one `parameters.xlsx` for the whole run: one row of the Perils sheet per entity x peril,
+  each with its own entity, zone, currency and frequency, e.g. folders
+  `AXA France/Marine` and `AXA UK/Marine` (see `tools/generate_sample_inputs.py`). An
+  entity can also keep its own input folder and `parameters.xlsx` and run alone. The
+  report of a run with several entities groups the perils by entity.
 - **Legacy format**: a peril folder not listed in the Perils sheet but holding
   `user_choice/user_choice_parameters.xlsx` is still read, and the default run settings are
   used when `parameters.xlsx` is absent. A legacy input folder that is itself a peril folder
@@ -191,7 +198,7 @@ period, the simulated loss, the scenario and the 95 % Monte Carlo band:
 
 | Output | Content |
 |---|---|
-| `report.html` | report of the run, opens offline in any browser: overview with one card per peril (status, STEC, AEP / OEP 200, small AEP curve), then per peril the key figures and four tabs: Results (AEP / OEP charts of the catfile and the full simulation), Calibration of every LoB, Backtests (targets against the 95 % band) and Inputs; checks, model limitations and run settings |
+| `report.html` | report of the run, opens offline in any browser: overview with one card per peril (status, STEC, AEP / OEP 200, small AEP curve; grouped by entity when the run holds several entities), then per peril the key figures and four tabs: Results (AEP / OEP charts of the catfile and the full simulation), Calibration of every LoB, Backtests (targets against the 95 % band) and Inputs; checks, model limitations and run settings |
 | `run.log` | full log of the run |
 | `summary.xlsx` | one row per peril (status, frequency, events, catfile, STEC), STEC of every LoB, every error and warning |
 | `input_checks.csv` | every error and warning (peril, code, file, location, message, hint) |
