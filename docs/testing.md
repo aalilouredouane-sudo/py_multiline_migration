@@ -75,6 +75,10 @@ cases, without needing R at test time:
    scenario cases (`r_fits.csv`, inputs in `cases.csv`) and runs R's `optim` on 11
    Nelder-Mead test functions (`optim.csv`, `tools/dump_r_optim.R`), into
    `tests/data/r_reference/calibration/`.
+6. `Rscript tools/dump_r_quantiles.R tests/data/r_reference/simulation` freezes R's
+   `quantile(type = 4)` on 8 samples, and `python3 tools/extract_r_event_years.py` freezes
+   the event years of the full-size R simulations of the test runs (per peril and per
+   pair of perils), both into `tests/data/r_reference/simulation/`.
 
 ## Large comparisons with R (Excel reports)
 
@@ -103,6 +107,16 @@ corrections, Cases). The Python port is run exactly as R; the fits that Python c
 purpose (BUG-005) are listed with their effect. Every difference must fall in a documented
 status, otherwise it is UNEXPLAINED and the tool exits with code 1.
 
+`tools/compare_simulation_with_r.py` compares the simulations. R's own simulation function
+(`multiline_losses`, run unchanged by `tools/r_eval_simulation.R`) and the Python one
+simulate 20 perils (5 frequencies × 4 sets of LoBs) over 1,000,000 years each. As the
+random numbers differ, every comparison is a z-score: numbers of R and Python years
+reaching the same loss (AEP and OEP of the total and of each LoB at 9 return periods),
+each simulation against the exact OEP of the calibrated laws, mean annual losses, mean
+number of events, simulated correlations. A z-score beyond ±4.5 (probability below 1e-5
+for a correct simulation) is UNEXPLAINED. Report:
+`../o_py_multiline_migration/parity/simulation_<timestamp>/simulation_r_vs_python.xlsx`.
+
 ## Evidence package per phase
 
 `tools/build_evidence_package.py` runs the whole suite once and writes
@@ -114,11 +128,11 @@ status, otherwise it is UNEXPLAINED and the tool exits with code 1.
 | `evidence_index.xlsx` | sheet Phases (verdict per phase), sheet Tests (every test with its phase) |
 | `phase_<N>_<name>/phase_<N>_evidence.xlsx` | sheets Summary, Tests, Evidence (every recorded check), R coverage, R bugs, Reference data (frozen R results with SHA-256) |
 | `phase_<N>_<name>/phase_<N>_test_results.docx` | Word summary of the phase |
-| `phase_2_distributions/distributions_<ts>/`, `phase_3_calibration/calibration_<ts>/` | large R vs Python comparisons, run while building the package (`--skip-r` reuses the latest ones) |
+| `phase_2_distributions/distributions_<ts>/`, `phase_3_calibration/calibration_<ts>/`, `phase_4_simulation/simulation_<ts>/` | large R vs Python comparisons, run while building the package (`--skip-r` reuses the latest ones) |
 | `full_test_run/` | report of the whole run and test catalogue |
 
-A phase is **PROVEN** when all its tests pass and, for the distributions and the
-calibration, the comparison with R has no UNEXPLAINED difference (and, for the
+A phase is **PROVEN** when all its tests pass and, for the distributions, the calibration
+and the simulation, the comparison with R has no UNEXPLAINED difference (and, for the
 distributions, every Python value equals the exact value).
 
 The phases, their tests and their coverage of the R tool (migrated, replaced, fixed,

@@ -12,6 +12,64 @@ fix is covered by a `BUG-xxx` non-regression test (see
 | BUG-004 | `0-DistributionS4.R`, `get.var(NegBin)` | Reads the misspelt slot `sr`: the variance is empty | the `Variance` column is missing from the Negative Binomial `Frequency.csv` | `Variance` written |
 | BUG-005 | `2-fit_scenarios_negbin.R`, `fit.scenariosOEP.BinNeg.GPareto` | The Nelder-Mead start of the GPD fallback is `c(-0.5, Amount / 10)`: 3 values (both scenario amounts) for a 2-parameter law, so the search runs in 3 dimensions | none on feasible scenarios: the fallback is only reached when the scenarios cannot be reproduced (RP1 below the smallest feasible return period), which Python rejects before any fit (CHK-FEASIBILITY) | 2-value start `(log ξ, σ)`, like the Poisson GPD fallback |
 | BUG-006 | `PS6_multiline_main_eframe_Local.R`, `2-fit_custom.R` | The loop over the custom LoBs runs over the number of all LoBs (`lob_names_custom[LoB_step2]` read beyond the custom list) | **the R run fails** for a peril mixing scenario LoBs and custom LoBs | every LoB handled by name |
+| BUG-007 | `PS6_multiline_main_eframe_Local.R`, `3-random_loss_generator.R` | `set.seed(Target.year)` before simulating every peril: all the perils of a year draw the same random numbers. Each peril has its own frequency, but two perils with the same frequency law (e.g. both Poisson, whatever their means) draw their numbers of events from the same uniforms | **Full-size simulations only**: in the R test runs every year with an event of the rarer Poisson peril also has an event of the other one (Aviation and Health-PA-WC: 39,214 common years instead of about 1,900, correlation of the numbers of events 0.90); the 1-in-200 sum of the perils' annual losses is up to 19 % higher than for independent perils. **None on the ReMetrica catfiles**: the downsizing picks different years for each peril and renumbers them, which removes the dependence (common years and 1-in-200 sum of the perils within Monte Carlo noise of independence, ±1 %). Only the full-size catfiles, not used by ReMetrica, are affected | one random stream per peril, from the fixed seed and the entity, peril, zone and currency codes (see BUG-007 in detail below) |
+
+## BUG-007 in detail: one seed for every peril
+
+**Mechanism.** R calls `set.seed(Target.year)` before simulating each peril, so every
+peril of a year starts from the same seed and draws the same list of random numbers.
+The number of events of year k is drawn from the same uniform `u_k` for every peril. For
+Poisson frequencies (inversion), a peril with mean λ has an event in year k when
+`u_k > exp(-λ)`. Each peril has its own frequency, but with a shared `u_k`:
+
+| Year | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| shared `u` | 0.12 | **0.97** | 0.45 | **0.955** | 0.30 | **0.99** | 0.60 | 0.20 | **0.958** | 0.80 |
+| Aviation, λ = 0.05 (event if `u > 0.951`), 10 M per event | – | 10 | – | 10 | – | 10 | – | – | 10 | – |
+| Health, λ = 0.04 (event if `u > 0.961`), 8 M per event | – | 8 | – | – | – | 8 | – | – | – | – |
+| sum of the year | 0 | **18** | 0 | 10 | 0 | **18** | 0 | 0 | 10 | 0 |
+
+Whenever Health has an event (`u > 0.961`), Aviation has one too (`0.961 > 0.951`): the
+costly years of the perils fall together by construction. With independent random
+numbers, both perils hit the same year in 5 % × 4 % = 0.2 % of the years only.
+Negative Binomial perils escape it only because `rnbinom` consumes the random numbers
+differently.
+
+**Measured on the R test runs** (`tools/extract_r_event_years.py`, test BUG-007):
+
+| | Years with an event in both Aviation and Health-PA-WC (1,000,000 years) |
+|---|---|
+| independent perils | about 1,900 |
+| R | **39,214** (every Health year), correlation of the numbers of events 0.90 |
+| Python | about 1,900 |
+
+**Consequence.** Each peril taken alone is right. The model assumes the perils
+independent, but R makes them dependent without anyone having chosen, parametrised or
+validated it. Adding the full-size catfiles of several perils year by year gives a
+wrong portfolio total: the 1-in-200 sum of the perils is 19 % too high on the
+multi_peril test case (7 % on mixed).
+
+**Why the ReMetrica catfiles are not affected.** The downsizing keeps a different set
+of years for each peril (every 20th year of its own AEP ranking) and renumbers them, so
+year k of one catfile no longer comes from the same draw as year k of another one: on
+the downsized catfiles of the R test runs, the common years and the 1-in-200 sum of the
+perils are those of independent perils (±1 %). The deliverables are right, but through a
+side effect of the downsizing, not by design; the full-size catfiles stay dependent.
+
+**Same peril in two entities.** The seed is the same for every run of a target year,
+so two entities modelling the same peril are in the same situation, more strongly: with
+the same frequency their event years are identical. Aviation of the multi_peril (France)
+and mixed (Belgium) test runs: 48,702 common years out of 48,702 (independent entities:
+about 2,372), correlation of the annual losses 0.94; the 1-in-200 sum of the two
+full-size catfiles is 15.6 % above independent entities (almost the sum of their
+1-in-200 losses). After downsizing: 107 common years (about 119 if independent), sum
+within 1 % of independence.
+
+**Python.** Each peril has its own random stream: seed = SIMULATION_SEED (20240101)
+combined with a key of the peril (entity, peril, zone and currency codes;
+`multiline.simulation.peril_seed`). Results stay reproducible, independent of the target
+year and of the other perils of the run, and the perils are independent by
+construction, full-size simulations included.
 
 ## Other defects
 
@@ -45,11 +103,27 @@ Found while porting `2-fit_scenarios_poisson.R`, `2-fit_scenarios_negbin.R` and
 | `fit.scenariosOEP.*.RTPareto` | With Loss2 = PML, Loss2 has no finite return period: Poisson fails, the Negative Binomial returns rounding noise (Σ pmf = 1 or 1 − ulp) | arbitrary α when such a LoB chooses the Pareto RT | fit reported as failed with the reason (CAL-007) |
 | `fit.scenariosOEP.*` | No message when the chosen law misses the scenarios (Pareto RT: fitting errors up to 2,278 in the R test runs) | silent | warning CAL-SCENARIO-GAP with the fitted losses and the laws that reproduce both scenarios (CAL-008) |
 | `fit.scenariosOEP.*.GPareto` | No message when the fitted GPD is bounded below the PML (ξ < 0) | silent: e.g. Liability_General of the R test runs ends at 23.7 M for a PML of 100 M | warning CAL-BOUNDED-LAW (CAL-010) |
-| `PS6_multiline_main_eframe_Local.R` | `set.seed` called inside the custom LoB loop | to check with the simulation (phase 4) | single seed for the run |
+| `PS6_multiline_main_eframe_Local.R`, `2-fit_custom.R` | `set.seed` called inside the custom LoB loop | none: no random number is drawn by the custom fit | one seed per peril for the simulation (BUG-007) |
 | `2-fit_scenarios_poisson.R`, `2-fit_custom.R` | Dead code: `LPoisson.*`, `FPoisson.Custom`, `BinNeg.Custom` | none | not ported |
 
 The 5 % gap between the R simulated loss of Liability_General at RP 50 (2.849 M) and its
 scenario (3 M) is not a calibration defect: the fitted law gives 3 M at RP 50 exactly
 (PAR-002). 2.849 M is the loss at RP 49.3, a 1.3 % difference in probability (Monte Carlo
 noise) amplified by a steep OEP (elasticity about 4.5 near the smallest feasible return
-period 40.5). To check again with the simulation (phase 4).
+period 40.5). Confirmed in phase 4 (PAR-003): with 1,000,000 years the 95 % Monte Carlo
+band of the simulated loss at RP 50 is 2.85 M to 3.15 M; R's value is inside it.
+
+## Other defects of the simulation
+
+Found while porting `3-random_loss_generator.R` and `3-random_loss_generatorfunctions.R`,
+and by the statistical comparison of `tools/compare_simulation_with_r.py` (20 perils x
+1,000,000 years run through R's own `multiline_losses`, 0 unexplained difference).
+
+| R source | Defect | Effect on the R results | Python |
+|---|---|---|---|
+| `3-random_loss_generator.R` | The loop adding simulated years until the loss at RP 200 is within 1 % is dead code: `auto_trials` is always FALSE. Had it run, its `set.seed` inside the loop would have repeated the same random numbers | none (the loop runs once) | number of years asked; warning SIM-PRECISION when the 95 % band of a scenario loss exceeds ±10 % (SIM-008) |
+| `3-random_loss_generator.R` (Scenarios_RP) | Simulated scenario losses interpolated between the quantiles at the two nearest integer return periods; NA for a return period above 1,000 (the curve stops at 1,000 then jumps to 2,000) | small interpolation error; no check of a scenario beyond RP 1,000 | empirical quantile at the exact return period, with its 95 % band (SIM-007) |
+| `3-random_loss_generator.R` | The file "Full simulation size - AEP and OEP" holds the OEP only | the full-size AEP curve is not written | both curves (phase 5) |
+| `3-random_loss_generatorfunctions.R` (`chol`) | A positive semi-definite but singular correlation matrix (other than LoBs at 1) stops the run | the run fails on a valid matrix | factorised through its eigenvalues (SIM-002) |
+| `3-random_loss_generatorfunctions.R` (`get_correlated_sample`) | The simulated correlation check covers only the reduced matrix (a LoB at 1 with another one is missing) | incomplete check | correlation of all the LoBs (SIM-002) |
+

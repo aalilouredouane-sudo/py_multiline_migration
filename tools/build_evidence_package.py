@@ -54,6 +54,7 @@ R_BUGS = REPO_DIR / "docs" / "r_bugs.md"
 REFERENCE_DIR = REPO_DIR / "tests" / "data" / "r_reference"
 DISTRIBUTIONS_PHASE = 2
 CALIBRATION_PHASE = 3
+SIMULATION_PHASE = 4
 
 TITLE_FONT = Font(bold=True, size=14, color="00008F")
 HEADER_FONT = Font(bold=True, color="FFFFFF")
@@ -120,26 +121,36 @@ def finish_list_sheet(sheet, widths=None):
 
 
 def markdown_tables(path):
-    """Rows of every markdown table of a file, as lists of cleaned cells (header rows included)."""
-    tables, current = [], []
+    """[(heading, rows)] of every markdown table of a file: rows as lists of cleaned cells (header row
+    included), heading = last '#' title above the table."""
+    tables, current, heading = [], [], ""
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.startswith("|"):
             if not re.match(r"^\|[-| ]+\|$", line):
                 current.append([re.sub(r"[`*]", "", cell).strip() for cell in line.strip("|").split("|")])
-        elif current:
-            tables.append(current)
+            continue
+        if current:
+            tables.append((heading, current))
             current = []
+        if line.startswith("#"):
+            heading = line.lstrip("#").strip()
     if current:
-        tables.append(current)
+        tables.append((heading, current))
     return tables
+
+
+# Section of docs/r_bugs.md holding the other R defects found in each phase
+DEFECT_SECTIONS = {DISTRIBUTIONS_PHASE: "Other defects", CALIBRATION_PHASE: "Other defects of the calibration",
+                   SIMULATION_PHASE: "Other defects of the simulation"}
 
 
 def r_bug_rows():
     """(header, documented bugs keyed by ID, defect header, {phase id: other defects}) from docs/r_bugs.md."""
     tables = markdown_tables(R_BUGS)
-    bugs = {row[0]: row for row in tables[0][1:]}
-    defects = {DISTRIBUTIONS_PHASE: tables[1][1:], CALIBRATION_PHASE: tables[2][1:]}
-    return tables[0][0], bugs, tables[1][0], defects
+    by_heading = {heading: rows for heading, rows in tables}
+    bug_table = tables[0][1]
+    defects = {phase: by_heading[heading][1:] for phase, heading in DEFECT_SECTIONS.items()}
+    return bug_table[0], {row[0]: row for row in bug_table[1:]}, by_heading["Other defects"][0], defects
 
 
 def reference_files(subfolder=None):
@@ -153,6 +164,7 @@ def reference_files(subfolder=None):
 COMPARISONS = {
     DISTRIBUTIONS_PHASE: ("compare_distributions_with_r", "distributions_*/distributions_r_vs_python.xlsx", "values"),
     CALIBRATION_PHASE: ("compare_calibration_with_r", "calibration_*/calibration_r_vs_python.xlsx", "fits"),
+    SIMULATION_PHASE: ("compare_simulation_with_r", "simulation_*/simulation_r_vs_python.xlsx", "comparisons"),
 }
 
 
@@ -378,9 +390,10 @@ def write_summary_docx(path, title, results, counts, environment):
     run.font.color.rgb = RGBColor(0x00, 0x61, 0x00) if proven else RGBColor(0x9C, 0x00, 0x06)
     document.add_paragraph(
         "A phase is PROVEN when every test of the phase passes"
-        " and, for the distributions and the calibration, when the large comparison with the R tool has no"
-        " unexplained difference (and, for the distributions, every Python value equals the exact value). The full detail of each test (purpose,"
-        " source, expected result, every recorded check) is in the Excel workbook of the phase.")
+        " and, for the distributions, the calibration and the simulation, when the large comparison with the R"
+        " tool has no unexplained difference (and, for the distributions, every Python value equals the exact"
+        " value). The full detail of each test (purpose, source, expected result, every recorded check) is in"
+        " the Excel workbook of the phase.")
 
     document.add_heading("Results by phase", level=1)
     _docx_table(document, ["Phase", "Name", "Verdict", "Tests", "PASS", "Recorded checks", "R bugs fixed"],
@@ -463,6 +476,8 @@ def build_package(phase_ids, skip_r, output_root=EVIDENCE_ROOT):
             extra["reference_files"] = reference_files("distributions")
         if phase["id"] == CALIBRATION_PHASE:
             extra["reference_files"] = reference_files("calibration")
+        if phase["id"] == SIMULATION_PHASE:
+            extra["reference_files"] = reference_files("simulation")
         if phase["id"] in COMPARISONS:
             unit = COMPARISONS[phase["id"]][2]
             path, status_counts, python_checks, note = r_comparison(phase, phase_dir, skip_r)

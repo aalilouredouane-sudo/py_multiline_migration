@@ -130,6 +130,28 @@ class TestReferenceExtracts(TraceableTestCase):
         self.check_equal("optim abstol values", sorted(optim["abstol"].unique()), [-np.inf, 1e-10])
         self.check_equal("optim convergence codes", sorted(optim["convergence"].unique()), [0, 1])
 
+    def test_simulation_reference_is_complete(self):
+        """[REF-005] The frozen R simulation reference covers the quantiles and every R test run
+
+        Purpose: SIM-001, SIM-005, PAR-003 and BUG-007 rely on frozen R results; a truncated
+            reference would reduce the coverage silently.
+        Source: tests/data/r_reference/simulation/ (tools/dump_r_quantiles.R,
+            tools/extract_r_event_years.py from the full-size R catfiles).
+        Expected: 8 samples and 144 quantile(type = 4) values; event years of the 8 perils
+            of the R test runs (1,000,000 years each) and of their 9 pairs within a run.
+        """
+        folder = REFERENCE_DIR / "simulation"
+        samples = pd.read_csv(folder / "samples.csv", dtype=str)
+        quantiles = pd.read_csv(folder / "quantiles.csv", dtype=str)
+        events = pd.read_csv(folder / "event_years.csv")
+        self.check_equal("samples", samples["sample"].nunique(), 8)
+        self.check_equal("quantiles", len(quantiles), 144)
+        self.check_equal("perils with event years", int(events["other_peril"].isna().sum()), 8)
+        self.check_equal("pairs of perils", int(events["other_peril"].notna().sum()), 9)
+        self.check_equal("simulated years", sorted(events["years"].unique()), [1_000_000])
+        self.check_equal("perils with an R full-size OEP curve",
+                         len(list(REFERENCE_DIR.glob("*/*/aep_oep.csv"))), 8)
+
 
 if __name__ == "__main__":
     unittest.main()

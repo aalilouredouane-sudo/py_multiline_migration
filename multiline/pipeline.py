@@ -1,7 +1,7 @@
-"""Run orchestration: read and check the inputs of every peril, then calibrate them.
+"""Run orchestration: read and check the inputs of every peril, calibrate and simulate them.
 
 A peril with an input error, or whose chosen severity law cannot be fitted, is reported
-and skipped; the other perils go on. Simulation and outputs are plugged in by the next
+and skipped; the other perils go on. Downsizing and outputs are plugged in by the next
 migration phases.
 """
 
@@ -16,6 +16,7 @@ from multiline.checks import peril_status
 from multiline.inputs import LEGACY_USER_CHOICE, MISS_FACTORS_FILE, load_perils, read_parameters, read_run_settings
 from multiline.issues import IssueLog
 from multiline.model import SIMULATION_SEED
+from multiline.simulation import check_backtest, describe_backtest, scenario_backtest, simulate_peril
 from multiline.logs import close_logging, get_logger, setup_logging
 
 SNAPSHOT_DIR = "inputs_snapshot"
@@ -139,6 +140,25 @@ def _run(inputs_dir, output_dir):
             logger.info(f"    {describe_lob(lob)}")
         log_issues(logger, name, calibration_log)
         log.extend(calibration_log)
+
+    simulations = {}
+    ready = [name for name in checked if peril_status(*perils[name]) != "ERROR"]
+    if ready:
+        logger.info("")
+        logger.info(f"Simulating {settings.simulated_years:,} years for {len(ready)} peril(s)")
+    for name in ready:
+        peril, log = perils[name]
+        simulations[name] = simulate_peril(peril, calibrations[name], settings.simulated_years)
+        result = simulations[name]
+        logger.info(f"- {name}: {result.events:,} events in {result.seconds:.1f} s "
+                    f"(copula factor: {result.copula_method})")
+        backtest = scenario_backtest(peril, calibrations[name], result)
+        for row in backtest:
+            logger.info(f"    {row.lob}: {describe_backtest(row)}")
+        simulation_log = IssueLog()
+        check_backtest(backtest, result.years, simulation_log)
+        log_issues(logger, name, simulation_log)
+        log.extend(simulation_log)
     write_issues(output_dir / CHECKS_FILE, run_log, perils)
 
     valid = [name for name, (peril, log) in perils.items() if peril_status(peril, log) != "ERROR"]
@@ -152,5 +172,5 @@ def _run(inputs_dir, output_dir):
         logger.error(f"{len(failed)} peril(s) with errors were skipped: {', '.join(failed)}")
     if run_log.has_errors:
         logger.error(f"{len(run_log.errors)} error(s) in parameters.xlsx: see above or in {CHECKS_FILE}")
-    logger.warning("Simulation and outputs are not implemented yet (migration phase 3).")
+    logger.warning("Downsizing and outputs are not implemented yet (migration phase 4).")
     return 1 if failed or run_log.has_errors else 0

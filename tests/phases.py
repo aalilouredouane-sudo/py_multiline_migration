@@ -204,6 +204,61 @@ PHASES = [
         ],
         "bugs": ["BUG-005", "BUG-006"],
     },
+    {
+        "id": 4,
+        "name": "Simulation",
+        "scope": (
+            "Simulation of the event losses of each peril: number of events per year (Poisson or Negative "
+            "Binomial), Gaussian copula between the LoBs (LoBs at 1 sharing a variate, singular matrices "
+            "accepted), severity quantiles capped at the PML, miss factors; annual AEP / OEP of the total and "
+            "of each LoB with R's quantile type 4; scenario backtest against the exact OEP with a Monte Carlo "
+            "band. Statistical parity with R: its test runs and 20 perils x 1,000,000 years run through R's "
+            "own simulation function."
+        ),
+        "python": ["multiline/simulation.py", "multiline/pipeline.py (simulation step)",
+                   "tools/r_eval_simulation.R", "tools/compare_simulation_with_r.py", "tools/dump_r_quantiles.R",
+                   "tools/extract_r_event_years.py"],
+        "tests": _ids("SIM", range(1, 11)) + ["PAR-003", "REF-005", "BUG-007"],
+        "r_coverage": [
+            ("0-DistributionS4.R", "get.random.number(Poisson / NegBin): rpois, rnbinom", "simulation.simulate_counts",
+             "Migrated", "numpy generator (statistical parity)", "SIM-001, PAR-003"),
+            ("3-random_loss_generatorfunctions.R", "reduce_correlation_matrix (LoBs at 1 share a variate)",
+             "simulation.copula_factor", "Migrated", "singular positive semi-definite matrices also accepted "
+                                                     "(R's chol() stops)", "SIM-002"),
+            ("3-random_loss_generatorfunctions.R", "get_correlated_sample: rnorm, Cholesky, pnorm",
+             "simulation.simulate_peril", "Migrated", "", "SIM-002, PAR-003"),
+            ("3-random_loss_generatorfunctions.R", "get_multiline_losses: quantile, pmin(PML)",
+             "simulation.simulate_peril", "Migrated", "", "SIM-003, SIM-004, SIM-007"),
+            ("3-random_loss_generatorfunctions.R", "multiline_losses: miss factors (rbinom), Total_Loss",
+             "simulation.simulate_peril, SimulationResult.total", "Migrated", "", "SIM-003, SIM-006"),
+            ("3-random_loss_generatorfunctions.R", "get_AEP_OEP (sum / max by year, years without event at 0)",
+             "SimulationResult.annual", "Migrated", "", "SIM-006, PAR-003"),
+            ("3-random_loss_generator.R", "quantile(type = 4) of the AEP / OEP at RP 1 to 1,000 and 2,000",
+             "simulation.r_quantile_type4, curves", "Migrated", "bit-for-bit port", "SIM-005, SIM-006"),
+            ("PS6_multiline_main_eframe_Local.R, 3-random_loss_generator.R", "set.seed(Target.year) for every peril",
+             "simulation.peril_seed", "Fixed", "BUG-007: one random stream per peril, independent of the year",
+             "BUG-007, SIM-009"),
+            ("3-random_loss_generator.R", "Scenarios_RP: simulated loss at RP1, RP2, RP 200 (interpolated "
+                                          "between integer RPs); theoretical losses at RP 100 / 200 for custom LoBs",
+             "simulation.scenario_backtest", "Replaced", "empirical quantile at the exact RP, exact OEP loss, "
+                                                         "z-score and 95 % band", "SIM-007, PAR-003"),
+            ("3-random_loss_generator.R", "loop adding simulated years (auto_trials, criterion, "
+                                          "SMART_trials_incr_plus_1)",
+             "SIM-PRECISION", "Replaced", "dead code in R (auto_trials always FALSE); warning when the simulation "
+                                          "is too short", "SIM-008"),
+            ("3-random_loss_generator.R", "Simulated RPs check, Full simulation size AEP and OEP, "
+                                          "Simul. correl. check (CSV)", "-", "Planned (phase 5)",
+             "outputs (values computed in phase 4)", "-"),
+            ("3-random_loss_generator.R", "downsizing, catfile, full-size catfile, AEP check", "-",
+             "Planned (phase 5)", "", "-"),
+            ("3-random_loss_generatorfunctions.R", "plot_AEP_OEP, create_STEC_AEP_OEP_per_lob", "-",
+             "Planned (phase 5)", "", "-"),
+            ("3-random_loss_generator.R", "save.image (RData)", "-", "Dropped (decision)", "RData removed", "-"),
+            ("0-random_loss_generator.R", "AoC N-1 simulation", "-", "Planned (post-migration)", "AoC / YoY topic",
+             "-"),
+        ],
+        "bugs": ["BUG-007"],
+    },
 ]
 
 

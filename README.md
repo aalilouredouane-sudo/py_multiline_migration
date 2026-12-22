@@ -6,8 +6,9 @@ severity approach: per-LoB severities calibrated on two return-period scenarios,
 Gaussian copula between LoBs, miss factors, PML cap, simulation of one million years,
 downsizing to a 50,000-year catfile for ReMetrica.
 
-> **Status: migration phase 3** (input reading and checks, probability distributions,
-> severity calibration). Simulation and outputs are added in the next phases.
+> **Status: migration phase 4** (input reading and checks, probability distributions,
+> severity calibration, simulation). Downsizing, catfile and outputs are added in the next
+> phases.
 
 The tool is run locally by entities **without editing any code**: every setting is read
 from the input folder.
@@ -32,6 +33,7 @@ py_multiline_migration/
 │   ├── oep.py               # OEP curve of a LoB: loss at a return period and back
 │   ├── calibration.py       # severity laws fitted on the two scenarios of each LoB
 │   ├── optimize.py          # Nelder-Mead minimiser (exact port of R's optim)
+│   ├── simulation.py        # simulated event losses, annual AEP / OEP, scenario backtest
 │   ├── model.py             # data model of the inputs
 │   ├── issues.py            # collection of input problems
 │   ├── legacy.py            # conversion of legacy (R) input folders
@@ -59,10 +61,15 @@ py_multiline_migration/
 │   ├── r_eval_calibration.R      # R side of the calibration comparison
 │   ├── dump_r_calibration.py     # freezes R fits and optim() results for the tests
 │   ├── dump_r_optim.R            # R optim() on the Nelder-Mead test functions
+│   ├── compare_simulation_with_r.py     # statistical R / Python comparison of 20 simulated perils, Excel report
+│   ├── r_eval_simulation.R       # R side of the simulation comparison (R's own simulation function)
+│   ├── dump_r_quantiles.R        # freezes R's quantile(type = 4) for the tests
+│   ├── extract_r_event_years.py  # freezes the event years of the full-size R simulations
 │   └── extract_r_reference.py    # freezes the R reference extracts
 └── docs/
     ├── testing.md           # test documentation rules
     ├── r_bugs.md            # bugs of the R tool found and fixed by the migration
+    ├── limitations.md       # known limitations of the model (to review after the migration)
     └── test_catalogue.md    # generated catalogue of all tests
 ```
 
@@ -141,6 +148,13 @@ After the checks, each peril without error is calibrated:
 | `CAL-SCENARIO-GAP` (warning) | the fitted law misses a scenario by more than 1 % (Pareto Right Truncated): fitted losses and the laws that reproduce both scenarios |
 | `CAL-BOUNDED-LAW` (warning) | the fitted Generalized Pareto has an upper bound below the PML (shape < 0) |
 
+Each calibrated peril is then simulated; the log shows, per LoB and scenario return
+period, the simulated loss, the scenario and the 95 % Monte Carlo band:
+
+| Code | Check |
+|---|---|
+| `SIM-PRECISION` (warning) | the 95 % band of a simulated scenario loss is wider than ±10 %: increase the number of simulated years |
+
 ## User guide
 
 1. Install Python 3.11 or later. Missing packages are installed at the first run.
@@ -167,7 +181,7 @@ python3 tools/build_evidence_package.py     # evidence package of every complete
 The evidence package (`../o_py_multiline_migration/evidence/<timestamp>/`) summarises the
 test results in `test_results_summary.docx` and `evidence_index.xlsx`, with one folder per
 migration phase (Excel evidence workbook, Word summary, R coverage, R bugs fixed; the
-large R vs Python comparisons for the distributions and the calibration).
+large R vs Python comparisons for the distributions, the calibration and the simulation).
 
 See [docs/testing.md](docs/testing.md) for the documentation rules of the tests and the
 R reference workflow, and [docs/test_catalogue.md](docs/test_catalogue.md) for the list of
@@ -239,6 +253,19 @@ difference).
 ### `multiline.optimize`
 Nelder-Mead minimiser, bit-for-bit port of R's `optim` (`nmmin` in R's `optim.c`):
 same simplex, moves, stopping rule, evaluation count and convergence code.
+
+### `multiline.simulation`
+Port of `3-random_loss_generator.R`: number of events of each simulated year from the
+peril frequency, one normal variate per LoB and event correlated by the Gaussian copula
+(LoBs correlated at 1 share a variate, singular matrices are factorised through their
+eigenvalues), loss = severity quantile capped at the PML, miss factors; annual AEP (sum)
+and OEP (largest event) of the total and of each LoB, read with R's quantile type 4. The
+scenario backtest compares the simulated OEP of each LoB with its exact OEP at RP1, RP2
+and RP 200, with a z-score and a 95 % Monte Carlo band. Each peril has its own random
+stream, derived from the fixed seed and its entity, peril, zone and currency codes (R
+used the same seed for every peril, BUG-007). Random numbers differ from R's, so the
+parity is statistical: checked against the exact model and against R's own simulation
+(`tools/compare_simulation_with_r.py`, no unexplained difference).
 
 ### `multiline.model`, `multiline.issues`, `multiline.legacy`, `multiline.logs`
 Data classes of the inputs; issue collection; legacy folder conversion; logging.
