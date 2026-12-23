@@ -58,6 +58,7 @@ py_multiline_migration/
 │   ├── convert_legacy_inputs.py  # converts a legacy input folder to the current format
 │   ├── make_templates.py         # regenerates templates/parameters.xlsx
 │   ├── generate_sample_inputs.py # sample input folder: 6 entities, 1 to 6 perils each, 1 to 20 LoBs per peril
+│   ├── generate_r_compatible_inputs.py # same, restricted to what the R tool runs (no mixed custom/scenario peril, R perils only)
 │   ├── run_tests.py              # runs the tests and stores the test report
 │   ├── build_evidence_package.py # evidence package per migration phase (Excel + Word)
 │   ├── run_r_reference.py        # runs the legacy R tool on a test case
@@ -76,6 +77,7 @@ py_multiline_migration/
 │   ├── dump_r_downsizing.R       # freezes R's downsizing and STEC (synthetic case, R catfiles)
 │   ├── compare_downsizing_with_r.py     # exact R / Python comparison of the downsizing and catfile, Excel report
 │   ├── compare_end_to_end_with_r.py     # final parity: whole R tool vs whole Python tool, Excel report
+│   ├── compare_sample_with_r.py         # R vs Python on every peril of a sample folder: comparisons, coherence checks, STEC reconciliation
 │   └── extract_r_reference.py    # freezes the R reference extracts
 └── docs/
     ├── testing.md           # test documentation rules
@@ -103,6 +105,13 @@ inputs/
   ignored. An ambiguous file is rejected, never guessed.
 - **LoBs are matched by name**: the order of the rows and columns does not matter (the R
   tool assigned severities by row position, see test BUG-001).
+- **Scenario and custom LoBs can be mixed in one peril**: each LoB is either in
+  `Multiline_loss_scenarios.csv` (fitted law) or in `Multiline_loss_custom.csv`
+  (percentile table), never both. Both kinds are simulated the same way: one correlated
+  normal variate per LoB (Gaussian copula on the full matrix), the peril frequency
+  thinned by the LoB's miss factor, the loss read from the LoB's own severity, and the
+  event total summed over all the LoBs. The entities do not use this mix today; the
+  R tool could not run it (BUG-006).
 - **Peril folders are listed in `parameters.xlsx`** (sheet Perils, column "Peril folder",
   path relative to the input folder, e.g. `Marine` or `AXA France/Marine`; `/` or `\`,
   case ignored). A peril folder is a folder holding `Multiline_miss_factors.csv`.

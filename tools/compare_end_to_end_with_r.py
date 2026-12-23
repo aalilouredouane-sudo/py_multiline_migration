@@ -225,7 +225,11 @@ def quantile_200(values):
 
 def exceedance_z(python_values, r_level, n_python, n_r):
     p = 1 / KEY_RP
-    share = np.count_nonzero(python_values >= r_level) / python_values.size
+    # a level on a point mass (several years at the same loss, e.g. a LoB capped at its PML) is matched by any
+    # probability between P(X > level) and P(X >= level): the share is taken as the nearest of the two to p
+    at_or_above = np.count_nonzero(python_values >= r_level) / python_values.size
+    above = np.count_nonzero(python_values > r_level) / python_values.size
+    share = min(max(p, above), at_or_above)
     return (share - p) / math.sqrt(p * (1 - p) * (1 / n_python + 1 / n_r))
 
 
@@ -276,6 +280,14 @@ def compare_scenarios(case, peril, r_reporting, py_dir):
             line = match.iloc[0]
             # R writes the losses in the input unit (e.g. millions): rescale with the scenario target
             scale = line["target_loss"] / number(r_line[target_column], r_dec)
+            if str(r_line[simulated_column]).strip() in ("NA", "", "nan"):
+                rp = number(r_line[rp_column], r_dec)
+                rows.append(row(case, peril, "scenario backtest", f"{lob} {check} (RP {rp:g})", "NA",
+                                float(line["simulated_loss"]), "Known R defect",
+                                note="R gives no simulated loss above RP 1,000 (it interpolates between integer "
+                                     "return periods of its 1-1,000 grid); Python takes the empirical quantile at "
+                                     "the exact return period (docs/r_differences.md)"))
+                continue
             r_simulated = number(r_line[simulated_column], r_dec) * scale
             sd = (line["band_high_95"] - line["band_low_95"]) / (2 * 1.959963984540054)
             z = (line["simulated_loss"] - r_simulated) / (math.sqrt(2) * sd) if sd > 0 else 0.0
