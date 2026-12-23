@@ -78,6 +78,7 @@ py_multiline_migration/
 │   ├── compare_downsizing_with_r.py     # exact R / Python comparison of the downsizing and catfile, Excel report
 │   ├── compare_end_to_end_with_r.py     # final parity: whole R tool vs whole Python tool, Excel report
 │   ├── compare_sample_with_r.py         # R vs Python on every peril of a sample folder: comparisons, coherence checks, STEC reconciliation
+│   ├── check_r_seed_effect.py           # R mean vs exact model mean for several target years: R's common shift is its seed (BUG-007)
 │   └── extract_r_reference.py    # freezes the R reference extracts
 └── docs/
     ├── testing.md           # test documentation rules

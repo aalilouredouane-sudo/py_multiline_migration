@@ -73,7 +73,8 @@ the R-compatible sample folder (`tools/generate_r_compatible_inputs.py`, target 
 2027), R's full-simulation mean annual loss is below the exact mean of the model
 (Σ λ (1 − miss factor) E[min(X, PML)]) for 21 perils out of 22 (mean z −1.28, about
 −0.45 %), while Python's is centred on it (mean z −0.22, 9 above out of 22). Run again
-with target years 2028 and 2031 only (the seed of R, nothing else changed), 8 of these
+with target years 2028 and 2031 only (the seed of R, nothing else changed;
+`tools/check_r_seed_effect.py`), 8 of these
 perils go the other way: mean z +0.33 (6 above out of 8) and +0.73 (7 out of 8), against
 −1.88 (0 out of 8) in 2027. Each R peril is right on its own; across perils, the 22 R
 results are close to a single draw, which happened to be low in 2027. A comparison of R
