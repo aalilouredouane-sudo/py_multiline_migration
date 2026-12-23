@@ -67,6 +67,20 @@ full-size catfiles is 15.6 % above independent entities (almost the sum of their
 1-in-200 losses). After downsizing: 107 common years (about 119 if independent), sum
 within 1 % of independence.
 
+**Monte Carlo errors in the same direction for every peril.** With one seed for every
+peril, the simulation errors of R are not independent across perils: on the 22 perils of
+the R-compatible sample folder (`tools/generate_r_compatible_inputs.py`, target year
+2027), R's full-simulation mean annual loss is below the exact mean of the model
+(Σ λ (1 − miss factor) E[min(X, PML)]) for 21 perils out of 22 (mean z −1.28, about
+−0.45 %), while Python's is centred on it (mean z −0.22, 9 above out of 22). Run again
+with target years 2028 and 2031 only (the seed of R, nothing else changed;
+`tools/check_r_seed_effect.py`), 8 of these
+perils go the other way: mean z +0.33 (6 above out of 8) and +0.73 (7 out of 8), against
+−1.88 (0 out of 8) in 2027. Each R peril is right on its own; across perils, the 22 R
+results are close to a single draw, which happened to be low in 2027. A comparison of R
+and Python over many perils therefore shows a common shift of a fraction of a standard
+error: it is this effect, not a difference of model.
+
 **Python.** Each peril has its own random stream: seed = SIMULATION_SEED (20240101)
 combined with a key of the peril (entity, peril, zone and currency codes;
 `multiline.simulation.peril_seed`). Results stay reproducible, independent of the target
