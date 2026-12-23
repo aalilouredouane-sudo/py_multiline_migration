@@ -3,6 +3,7 @@
 Each step starts from the inputs of the previous step and switches one group of inputs from the
 previous year (N-1) to N:
 
+    0a  N-1 published      figures of the catfile of the previous year run (read, not computed)
     0b  N-1 recomputed     N-1 inputs, N-1 run settings (simulated and catfile years)
     0c  Run settings       N run settings (only when they differ from those of N-1)
     1   Deleted LoBs       LoBs of N-1 absent from N removed
@@ -34,11 +35,12 @@ import time
 from dataclasses import dataclass, field, replace
 
 import numpy as np
+import pandas as pd
 
 from multiline.calibration import LobCalibration, PerilCalibration, fit_law, fitted_return_periods, r_mean
 from multiline.checks import infeasible_return_periods, scenario_value_problems
 from multiline.distributions import Custom
-from multiline.downsizing import STEC_RETURN_PERIOD, build_catfile, r_order_statistic
+from multiline.downsizing import STEC_RETURN_PERIOD, Catfile, build_catfile, r_order_statistic
 from multiline.frequency import peril_frequency, thin
 from multiline.issues import IssueLog
 from multiline.simulation import TOTAL, peril_seed, simulate_peril
@@ -61,6 +63,7 @@ class Step:
     group: str = None        # group of inputs switched (None: perimeter or settings)
 
 
+PUBLISHED = Step("0a", "N-1 published")
 STEPS = (
     Step("0b", "N-1 recomputed"),
     Step("0c", "Run settings"),
@@ -78,6 +81,7 @@ STEPS = (
 # Indicators of each step (docs/yoy.md section 6)
 REPORTED_RETURN_PERIODS = (10, 50, 100, 200, 500)       # total AEP
 SUM_TOLERANCE = 1e-9                                     # relative, sum of the effects = N - N-1 recomputed
+REPORT_TOLERANCE = 1e-9                                  # relative, published catfile against its stec.csv
 STEP_EVENT_IDS = (1, 2 ** 62)                             # step catfiles are not written: no event ID limit
 
 
@@ -117,7 +121,7 @@ class StepResult:
 @dataclass
 class YoyResult:
     previous_name: str
-    steps: list                         # StepResult, in the order of STEPS (0b first, 9 last)
+    steps: list                         # StepResult: 0a (when the published figures are found), then STEPS
     seconds: float = 0.0
 
     def step(self, step_id):
@@ -342,6 +346,71 @@ def unchanged_lobs(a, b, calibration_a, calibration_b):
             and a.lobs[name].miss_factor == b.lobs[name].miss_factor and a.lobs[name].pml == b.lobs[name].pml]
 
 
+# ------------------------------------------------------------------------------------ published figures
+
+def read_catfile(path, catfile_years, names=None, factor=1.0):
+    """Catfile written by a run (ReMetrica format) as a Catfile; names: {column: LoB name} renames,
+    factor: amounts multiplied (unit of N). Raises YoyError when it cannot be used."""
+    try:
+        table = pd.read_csv(path, dtype={"Model_ID": str})
+    except (OSError, ValueError) as error:
+        raise YoyError(f"cannot read {path.name} ({error})") from error
+    lobs = [column for column in table.columns if column not in ("Model_ID", "Year", "EventID")]
+    years = table["Year"].to_numpy(dtype=np.int64)
+    if len(years) and (years.min() < 1 or years.max() > catfile_years):
+        raise YoyError(f"{path.name}: years from {years.min()} to {years.max()}, outside 1 to {catfile_years:,} "
+                       "(catfile years of the previous year run)")
+    order = np.argsort(years, kind="stable")
+    losses = table[lobs].to_numpy(dtype=float)[order] * factor
+    names = names or {}
+    return Catfile([names.get(lob, lob) for lob in lobs], catfile_years, np.arange(1, catfile_years + 1),
+                   years[order], table["EventID"].to_numpy(dtype=np.int64)[order], losses)
+
+
+def check_report(figures, report, names, factor, log):
+    """Warning YOY-PUBLISHED when the stec.csv of the previous year run differs from the figures of its
+    catfile (the catfile is used, decision of 2026-12-23)."""
+    try:
+        table = pd.read_csv(report)
+    except (OSError, ValueError) as error:
+        log.warning("YOY-PUBLISHED", f"cannot read {report.name} of the previous year run ({error}): the catfile "
+                    "is used without check")
+        return
+    gaps = []
+    for _, row in table.iterrows():
+        column = names.get(row["column"], row["column"])
+        if column not in figures:
+            gaps.append(f"{row['column']} not in the catfile")
+            continue
+        for indicator, key in (("mean", "catfile_mean"), ("aep_200", "catfile_aep_200"), ("stec", "catfile_stec")):
+            published, read = float(row[key]) * factor, figures[column][indicator]
+            if not math.isclose(read, published, rel_tol=REPORT_TOLERANCE, abs_tol=REPORT_TOLERANCE * abs(published)):
+                gaps.append(f"{column} {indicator} {published:,.0f} in the report, {read:,.0f} from the catfile")
+    if gaps:
+        log.warning("YOY-PUBLISHED", "the published report of the previous year differs from its catfile: "
+                    + "; ".join(gaps[:3]) + (f" (+{len(gaps) - 3} more)" if len(gaps) > 3 else ""),
+                    str(report), hint="the catfile is used (step 0a); check that the report and the catfile come "
+                                      "from the same run")
+
+
+def published_step(previous, log):
+    """StepResult 0a from the catfile of the previous year run; None (with a warning) when not usable."""
+    if previous.published is None:
+        return None
+    names = {old: new for new, old in previous.renamed.items()}
+    try:
+        catfile = read_catfile(previous.published, previous.catfile_years, names, previous.unit_factor)
+    except YoyError as error:
+        log.warning("YOY-PUBLISHED", f"published figures not used: {error}", str(previous.published))
+        return None
+    figures, total_aep, diversification = step_figures(catfile)
+    if previous.published_report is not None:
+        check_report(figures, previous.published_report, names, previous.unit_factor, log)
+    change = Change("0a", "", "published figures", str(previous.published), None)
+    return StepResult(PUBLISHED, False, figures, total_aep, diversification, [change], None, catfile.years,
+                      inputs=previous.peril)
+
+
 # ------------------------------------------------------------------------------------ engine
 
 class YoyError(Exception):
@@ -524,6 +593,9 @@ def run_yoy(previous, current, previous_settings, current_settings, current_catf
                 log.warning("YOY-DEFERRED", f"step {step.step.id} {step.step.name}: {where}{change.item} {change.note}",
                             hint="a mix of previous year and N inputs is not valid: the switch is made with the "
                                  "inputs of the next step (see docs/yoy.md)")
+    published = published_step(previous, log)
+    if published is not None:
+        steps.insert(0, published)
     result = YoyResult(previous.name, steps, time.perf_counter() - started)
     check_sum(result)
     return result

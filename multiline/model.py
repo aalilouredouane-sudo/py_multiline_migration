@@ -129,6 +129,7 @@ class RunSettings:
     plots: bool = True
     full_size_catfile: bool = False
     previous_year_inputs: Path = None    # input folder of the previous year (year-on-year analysis)
+    previous_year_outputs: Path = None   # output folder of the previous year run (published figures, step 0a)
     source: str = "defaults"             # "parameters.xlsx" or "defaults"
 
 

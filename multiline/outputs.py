@@ -42,6 +42,8 @@ CALIBRATION_DIR = "calibration"
 BACKTESTS_DIR = "backtests"
 CATFILE_DIR = "catfile"
 PLOTS_DIR = "plots"
+SNAPSHOT_DIR = "inputs_snapshot"        # copy of the input folder in the run folder
+STEC_FILE = "stec.csv"
 SUMMARY_FILE = "summary.xlsx"
 
 
@@ -308,7 +310,7 @@ def write_peril_outputs(folder, peril, calibration, result, backtest, catfile, s
     write_curves(backtests / "aep_oep_catfile.csv", figures.catfile_curves, CATFILE_RETURN_PERIODS,
                  figures.catfile_columns)
     write_downsizing(backtests / "downsizing.csv", figures.downsizing)
-    write_stec(backtests / "stec.csv", figures.catfile_stec, figures.full_stec)
+    write_stec(backtests / STEC_FILE, figures.catfile_stec, figures.full_stec)
 
     write_remetrica_catfile(folder / CATFILE_DIR / catfile_name(peril.parameters), catfile)
     if settings.full_size_catfile:

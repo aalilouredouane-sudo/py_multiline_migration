@@ -105,7 +105,7 @@ class TestPreviousYearInputs(TraceableTestCase):
             self.check_equal(f"{name}: unit factor", matched.unit_factor, 1.0)
             self.check_equal(f"{name}: issues", [i.describe() for i in result.logs[name].issues], [])
         self.check_equal("N-1 Hull loss RP1", result.perils["Aviation"].peril.lobs["Hull"].scenario.loss_1, 6e6)
-        self.check_equal("run issues", [i.describe() for i in result.run_log.issues], [])
+        self.check_equal("run issues: no output folder only", result.run_log.codes(), {"YOY-PUBLISHED"})
         self.check_true("no error", not result.has_errors)
 
         write_peril(self.previous / "marine_2026", parameters={"peril": "Marine"})  # target year 2027 as N
@@ -155,7 +155,7 @@ class TestPreviousYearInputs(TraceableTestCase):
         self.check_true("same inputs as the current format",
                         peril_signature(matched.peril) == peril_signature(reference["Aviation"][0]))
         self.check_equal("N-1 run settings", (matched.simulated_years, matched.catfile_years), (500_000, 25_000))
-        self.check_equal("run issues", [i.describe() for i in result.run_log.issues], [])
+        self.check_equal("run issues: no output folder only", result.run_log.codes(), {"YOY-PUBLISHED"})
         self.check_equal("N peril issues", self.codes(result, "Aviation"), set())
 
     def test_unusable_previous_year_folder(self):

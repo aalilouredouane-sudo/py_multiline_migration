@@ -263,6 +263,7 @@ def read_run_settings(inputs_dir, log, workbook=None):
         plots=values["plots"] == "Yes",
         full_size_catfile=values["full_size_catfile"] == "Yes",
         previous_year_inputs=absolute(values["previous_year_inputs"]),
+        previous_year_outputs=absolute(values["previous_year_outputs"]),
         source=PARAMETERS_FILE,
     )
     if settings.catfile_years > settings.simulated_years or settings.simulated_years % settings.catfile_years:

@@ -412,12 +412,14 @@ PHASES = [
             "converted to the unit of N, same currency required; the N run unaffected. Y2: step engine (steps 0b "
             "to 9, one group of inputs switched per step, common random numbers, invalid mixes deferred to the next "
             "step, unchanged steps not computed, calibration cache, only the changed LoBs resimulated, step 9 = the "
-            "N run, run in the worker of the peril after its N outputs)."
+            "N run, run in the worker of the peril after its N outputs). Y3: step 0a, the published figures of "
+            "the previous year read in its catfile (found in its output folder, or by content), checked against its "
+            "stec.csv (the catfile prevails, warning); method effect 0b - 0a."
         ),
         "python": ["multiline/yoy_inputs.py", "multiline/yoy.py",
                    "multiline/pipeline.py (read_previous_year, nested_previous_year, year_on_year)",
                    "multiline/simulation.py (simulate_peril reuse)", "multiline/checks.py (scenario_value_problems)"],
-        "tests": _ids("YOY", list(range(1, 18)) + [25]),
+        "tests": _ids("YOY", list(range(1, 21)) + [25]),
         "r_coverage": [
             ("1-datatreatment.R", "lines 16-60 and 155-330: copy and reading of the N-1 inputs of the AoC (AoC step folders)",
              "yoy_inputs.load_previous_year", "Replaced",
@@ -429,6 +431,10 @@ PHASES = [
              "one step engine; frequency before severity; common random numbers of the N peril; invalid mixes "
              "deferred; unchanged steps not computed; no outputs per step (figures in memory)",
              "YOY-009..YOY-017, YOY-025"),
+            ("0-main_inputs.R", "N-1 figures rebuilt from the Result Report of the previous year (sheets "
+                                "Input_parameters and Raw data)", "yoy.published_step", "Replaced",
+             "N-1 inputs read from its input folder; published figures read from its catfile (ReMetrica format, "
+             "any tool); the R Result Report is not read", "YOY-018..YOY-020"),
         ],
         "bugs": [],
     },

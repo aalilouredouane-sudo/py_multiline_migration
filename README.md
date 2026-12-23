@@ -156,7 +156,7 @@ always give identical results) and is not a setting.
 | Run | Run | run name, output folder (default: `outputs/` next to the inputs) |
 | | Simulation | simulated years (1,000,000), catfile years (50,000; must divide the simulated years) |
 | | Outputs | plots, full-size catfile (output CSV files: always `,` separator and `.` decimal) |
-| | Year-on-year | previous year input folder (empty: no year-on-year analysis) |
+| | Year-on-year | previous year input folder (empty: no year-on-year analysis); previous year output folder (published figures; empty: found when the input folder is an `inputs_snapshot`) |
 | Perils | Peril folder | folder of the peril CSV files, relative to the input folder |
 | | Identification | entity, peril, zone, currency, amount unit, target year |
 | | Frequency | annual mean, annual variance (variance > mean: Negative Binomial, otherwise Poisson) |
@@ -205,6 +205,8 @@ run; they are listed in `input_checks.csv` (previous year perils as `previous ye
 | `YOY-PERIL-MATCH` | warning: N peril without previous year peril (new peril), previous year peril without N peril; error: several matches |
 | `YOY-MAPPING` (error) | `LoB_mapping_previous_year.csv`: columns, unknown LoB, LoB mapped twice or onto a kept LoB (split / merge) |
 | `YOY-CURRENCY` (error) | different currency in the two years: no year-on-year analysis for the peril |
+| `YOY-PUBLISHED` (warning) | published figures of the previous year (step 0a): no output folder, catfile not found or several, catfile unreadable, report (`stec.csv`) different from the catfile (the catfile is used) |
+| `YOY-DEFERRED`, `YOY-CHECK` (warnings), `YOY-STEPS` (error) | a switch deferred to the next step (invalid mix of the two years); step 8 different from the N run (internal check); steps of a peril not done |
 | `YOY-TARGET-YEAR` (warning) | previous year target year not before N (the target year only names the files: a wrong folder?) |
 
 The run ends with the list of the year-on-year errors and their reasons.
@@ -317,7 +319,11 @@ inputs under the N LoB names with the run settings of the previous year (step 0b
 problems go to their own logs, never to the N perils (tests YOY-001 to YOY-008).
 
 ### `multiline.yoy`
-Year-on-year analysis, phase Y2 (docs/yoy.md): the step engine. From the previous year inputs,
+Year-on-year analysis, phases Y2 and Y3 (docs/yoy.md): the step engine. Step 0a gives the
+figures published last year, read in the catfile of the previous year run: in its output folder
+(`<peril>/catfile/`, checked against its `backtests/stec.csv`, the catfile prevailing with a
+warning) or, written by another tool, the only catfile with the LoB columns of the peril and its
+entity and peril codes in its name. From the previous year inputs,
 each step switches one group of inputs to N (0b N-1 recomputed, 0c run settings, 1 deleted
 LoBs, 2 frequency, 3 miss factors, 4 PML, 5 threshold, 6 scenarios and custom tables, 7 laws
 and custom <-> fitted switches, 8 correlations, 9 new LoBs = N), with the random numbers of the N

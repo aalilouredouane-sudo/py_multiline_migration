@@ -1,10 +1,12 @@
 """Year-on-year analysis, phase Y2: the step engine (docs/yoy.md sections 3 to 7)."""
 
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 from multiline.calibration import calibrate_peril
 from multiline.downsizing import build_catfile
@@ -12,8 +14,8 @@ from multiline.issues import IssueLog
 from multiline.pipeline import run
 from multiline.simulation import TOTAL, simulate_peril
 from multiline.yoy import (CORRELATION, FREQUENCY, LAW, MISS_FACTOR, PML, SCENARIOS, STEPS, THRESHOLD,
-                           CalibrationCache, check_sum, run_yoy, step_figures)
-from multiline.yoy_inputs import load_previous_year
+                           CalibrationCache, check_sum, read_catfile, run_yoy, step_figures)
+from multiline.yoy_inputs import MAPPING_FILE, load_previous_year
 from tests.builders import BASE_CUSTOM, BASE_LOBS, default_correlation, modified_lobs, write_peril, write_run_settings
 from tests.evidence import TraceableTestCase
 from tests.test_yoy_inputs import load_folder, write_previous_peril
@@ -417,6 +419,170 @@ class TestStepEngine(TraceableTestCase):
                                                                         for a, b in zip(*files)))
         lines = [line for line in logs.output if "9  New LoBs" in line]
         self.check_true("step table in run.log", len(lines) == 1, "\n".join(logs.output[-30:]))
+
+
+class TestPublishedFigures(TraceableTestCase):
+    """Step 0a: the published figures of the previous year, from its catfile (phase Y3)."""
+
+    def setUp(self):
+        super().setUp()
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+        super().tearDown()
+
+    def previous_run(self, years=None, **peril):
+        """Run of the previous year (inputs_2026 -> out_2026); returns the run folder."""
+        write_previous_peril(self.root / "inputs_2026" / "Aviation", **peril)
+        write_run_settings(self.root / "inputs_2026", {**YEARS, **(years or {})})
+        output = self.root / "out_2026"
+        self.check_equal("previous year run: exit code", run(self.root / "inputs_2026", output_dir=output, workers=1), 0)
+        return output
+
+    def current(self, previous_inputs, previous_outputs=None, years=None, **peril):
+        """(PreviousYearInputs, N peril, N settings) of the N folder inputs_2027."""
+        write_peril(self.root / "inputs_2027" / "Aviation", **peril)
+        write_run_settings(self.root / "inputs_2027", {**YEARS, **(years or {}),
+                                                       "previous_year_inputs": str(previous_inputs),
+                                                       "previous_year_outputs": str(previous_outputs or "")})
+        settings, perils = load_folder(self.root / "inputs_2027")
+        return load_previous_year(settings, perils, self.root / "inputs_2027"), perils["Aviation"][0], settings
+
+    def yoy(self, previous_year, peril, settings):
+        matched = previous_year.perils["Aviation"]
+        log = IssueLog()
+        _, catfile = n_run_of(peril, settings)
+        return run_yoy(matched, peril, (matched.simulated_years, matched.catfile_years),
+                       (settings.simulated_years, settings.catfile_years), catfile, log), log
+
+    def test_published_from_python_outputs(self):
+        """[YOY-018] Step 0a: published figures read from the outputs of the previous year run
+
+        Purpose: the year-on-year analysis starts from the figures published last year, read in
+            the catfile of the previous year run (decision of 2026-12-23).
+        Source: docs/yoy.md section 4 (published N-1 figures); output layout of the tool.
+        Expected: previous year folder = the inputs_snapshot of the previous run -> its catfile
+            and stec.csv found without the output folder cell; the 0a figures (amounts in
+            Thousands converted to Units, Property renamed Property_2027) equal its stec.csv
+            x 1,000 (relative 1e-12) for the total and every LoB; the same with the input folder
+            and the output folder given in the Run sheet; step 0a in run.log.
+        """
+        thousands = {name: {**lob, **{k: lob[k] / 1e3 for k in ("threshold", "loss1", "loss2", "pml")}}
+                     for name, lob in BASE_LOBS.items()}
+        output = self.previous_run(lobs=thousands, parameters={"amount_unit": "Thousands"})
+        renamed = {("Property_2027" if name == "Property" else name): lob for name, lob in BASE_LOBS.items()}
+        for case, (inputs, outputs) in {"snapshot": (output / "inputs_snapshot", None),
+                                        "two cells": (self.root / "inputs_2026", output)}.items():
+            previous_year, peril, settings = self.current(inputs, outputs, lobs=renamed,
+                                                          raw_files={MAPPING_FILE: "LoB_previous_year;LoB\n"
+                                                                                   "Property;Property_2027\n"})
+            matched = previous_year.perils["Aviation"]
+            self.check_equal(f"{case}: catfile found", matched.published.parent, output / "Aviation" / "catfile")
+            self.check_equal(f"{case}: report found", matched.published_report,
+                             output / "Aviation" / "backtests" / "stec.csv")
+            yoy, log = self.yoy(previous_year, peril, settings)
+            self.check_equal(f"{case}: first step", yoy.steps[0].step.id, "0a")
+            report = pd.read_csv(output / "Aviation" / "backtests" / "stec.csv").set_index("column")
+            for column, row in report.iterrows():
+                name = "Property_2027" if column == "Property" else column
+                for indicator in ("mean", "aep_200", "stec"):
+                    self.check_close(f"{case}: {name} {indicator}", yoy.step("0a").value(name, indicator),
+                                     row[f"catfile_{indicator}"] * 1e3, rel_tol=1e-12)
+            self.check_equal(f"{case}: no warning", log.codes(), set())
+
+        with self.assertLogs("multiline", level="INFO") as logs:
+            run(self.root / "inputs_2027", output_dir=self.root / "out_2027", workers=1)
+        self.check_true("step 0a in run.log", any("0a N-1 published" in line for line in logs.output))
+
+    def test_published_catfile_elsewhere(self):
+        """[YOY-019] Step 0a from a catfile outside the layout of the tool; report against catfile
+
+        Purpose: the published catfile may come from elsewhere (e.g. the last run of the R tool,
+            whose catfile name has one more part); it is found by its content, without any code
+            specific to another tool. When the report of the previous year differs from its
+            catfile, the catfile is used with a warning (decision of 2026-12-23).
+        Source: docs/yoy.md section 4; ReMetrica catfile header Model_ID, Year, EventID, LoBs.
+        Expected: a catfile named <year>_<entity>_SA_<peril>_XX_<currency>_<zone>.csv with the
+            LoB columns of the previous year -> found, no report check, figures equal to the
+            original catfile; two such catfiles -> YOY-PUBLISHED (several), no 0a; none ->
+            YOY-PUBLISHED (not found), no 0a, steps from 0b; stec.csv changed -> YOY-PUBLISHED
+            (differs), 0a from the catfile.
+        """
+        output = self.previous_run()
+        original = next((output / "Aviation" / "catfile").glob("*.csv"))
+        parts = original.name.split("_")
+        elsewhere = self.root / "published"
+        elsewhere.mkdir()
+        shutil.copy(original, elsewhere / "_".join(parts[:2] + ["SA"] + parts[2:]))
+        previous_year, peril, settings = self.current(output / "inputs_snapshot", elsewhere)
+        matched = previous_year.perils["Aviation"]
+        self.check_equal("found by content", matched.published.name, "_".join(parts[:2] + ["SA"] + parts[2:]))
+        self.check_equal("no report", matched.published_report, None)
+        yoy, log = self.yoy(previous_year, peril, settings)
+        reference = step_figures(read_catfile(original, matched.catfile_years))[0]
+        self.check_true("figures of the catfile", yoy.step("0a").figures == reference)
+
+        shutil.copy(original, elsewhere / ("copy_" + original.name))
+        previous_year, peril, settings = self.current(output / "inputs_snapshot", elsewhere)
+        self.check_true("several: warning", any("several catfiles" in i.message
+                                                for i in previous_year.logs["Aviation"].warnings))
+        self.check_equal("several: no 0a", previous_year.perils["Aviation"].published, None)
+
+        empty = self.root / "empty"
+        empty.mkdir()
+        (empty / "other.csv").write_text("a,b\n1,2\n", encoding="utf-8")
+        previous_year, peril, settings = self.current(output / "inputs_snapshot", empty)
+        self.check_true("not found: warning", any("no catfile" in i.message
+                                                  for i in previous_year.logs["Aviation"].warnings))
+        yoy, _ = self.yoy(previous_year, peril, settings)
+        self.check_equal("not found: steps from 0b", yoy.steps[0].step.id, "0b")
+
+        changed = self.root / "out_2026_changed"
+        shutil.copytree(output, changed)
+        report = changed / "Aviation" / "backtests" / "stec.csv"
+        table = pd.read_csv(report)
+        table.loc[table["column"] == TOTAL, "catfile_stec"] *= 1.01
+        table.to_csv(report, index=False)
+        previous_year, peril, settings = self.current(changed / "inputs_snapshot")
+        yoy, log = self.yoy(previous_year, peril, settings)
+        self.check_true("report differs: warning", any("differs from its catfile" in i.message for i in log.warnings),
+                        "; ".join(i.describe() for i in log.issues))
+        self.check_true("report differs: catfile used", yoy.step("0a").figures == reference)
+
+    def test_method_effect(self):
+        """[YOY-020] Method effect: 0 for an unchanged N-1 of the tool; run settings step when they differ
+
+        Purpose: step 0b isolates the model effects (decision of 2026-12-23): the previous year
+            recomputed by the same tool with its own run settings gives its published figures.
+        Source: docs/yoy.md section 5 (method effect); fixed-address random numbers.
+        Expected: same peril in both years, same settings: 0b = 0a up to the 15 significant
+            digits of the catfile file (relative 1e-12), every column and indicator; no step
+            computed after 0b; step 9 (N run) = 0b exactly. Previous year run with 10,000
+            simulated years, N with 20,000: 0b computed with 10,000 years, step 0c computed with
+            the change of settings listed.
+        """
+        output = self.previous_run()
+        previous_year, peril, settings = self.current(output / "inputs_snapshot")
+        yoy, log = self.yoy(previous_year, peril, settings)
+        for column in yoy.step("0b").figures:
+            for indicator in INDICATORS:
+                self.check_close(f"0b = 0a: {column} {indicator}", yoy.step("0b").value(column, indicator),
+                                 yoy.step("0a").value(column, indicator), rel_tol=1e-12)
+        self.check_equal("computed steps", [s.step.id for s in yoy.steps if s.computed], ["0b"])
+        self.check_true("step 9 = 0b", yoy.step("9").figures == yoy.step("0b").figures)
+        self.check_equal("no warning", log.codes(), set())
+
+        shutil.rmtree(self.root / "out_2026")
+        output = self.previous_run(years={"simulated_years": 10_000, "catfile_years": 2_000})
+        previous_year, peril, settings = self.current(output / "inputs_snapshot")
+        yoy, _ = self.yoy(previous_year, peril, settings)
+        self.check_equal("0b with the N-1 settings", (yoy.step("0b").simulated_years, yoy.step("0b").catfile_years),
+                         (10_000, 2_000))
+        self.check_true("0c computed", yoy.step("0c").computed)
+        self.check_equal("0c change", [(c.item, c.previous, c.current) for c in yoy.step("0c").changes],
+                         [("run settings", (10_000, 2_000), (20_000, 2_000))])
 
 
 def _seed(peril):

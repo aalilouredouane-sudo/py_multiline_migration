@@ -2,7 +2,8 @@
 
 Status: **design (phase Y0) validated on 2026-12-23; phase Y1 (inputs of the previous year) done:
 `multiline/yoy_inputs.py`, tests YOY-001 to YOY-008; phase Y2 (step engine) done: `multiline/yoy.py`,
-tests YOY-009 to YOY-017 and YOY-025**. Replaces the analysis of change
+tests YOY-009 to YOY-017 and YOY-025; phase Y3 (published figures, step 0a) done: tests YOY-018 to
+YOY-020**. Replaces the analysis of change
 (AoC) of the R tool. Decisions of 2026-12-20, 2026-12-22 and 2026-12-23 are marked as such;
 the open questions are listed at the end.
 
@@ -76,8 +77,16 @@ A custom LoB that stays custom takes its new table at step 6.
 * **Published N-1 figures (step 0a, decision of 2026-12-23)**: computed from the **N-1 catfile**
   (ReMetrica format, whatever tool wrote it); compared with the N-1 report of the Python tool
   when available, the catfile prevailing and a gap giving a warning. The R Result Report is not
-  read. Location: new cell of the Run sheet for the N-1 output folder, found automatically when the
-  previous year folder is the `inputs_snapshot` of a Python run (phase Y3).
+  read. Location: cell "Previous year output folder" of the Run sheet; empty, the run folder when the
+  previous year input folder is the `inputs_snapshot` of a run. Implemented in phase Y3: the catfile
+  `<peril>/catfile/<catfile name>` of the previous year peril is taken first; otherwise the only
+  catfile of the folder (header Model_ID, Year, EventID, LoBs) whose LoB columns are those of the
+  previous year peril and whose name holds its entity and peril codes, e.g. a catfile of the R tool
+  (its name has the legal entity in more): nothing specific to R in the code. The amounts are
+  converted to the unit of N and the renamed LoBs take their N names, as the inputs. The
+  `backtests/stec.csv` next to the catfile (mean, AEP 200, STEC) is compared with the figures of
+  the catfile (relative 1e-9). Not found, several, unreadable or different: warning YOY-PUBLISHED;
+  without 0a the analysis starts at 0b.
 * **Matching of the perils**: by entity and peril (codes), e.g. "AXA France / Marine" of N with
   "AXA France / Marine" of N-1. A peril of N without N-1 peril: no YoY for it (information
   message). A peril of N-1 without N peril: listed in the run report.
@@ -115,7 +124,9 @@ A custom LoB that stays custom takes its new table at step 6.
 * **Method effect** (0a → 0b, decision of 2026-12-23): N-1 as published against N-1 recomputed
   with the current tool **and the N-1 run settings** (simulated and catfile years), so that only
   model effects are isolated. With the random numbers at fixed addresses, a Python N-1 recomputed by
-  an unchanged tool gives exactly its published figures (method effect 0); the effect holds the code
+  an unchanged tool gives its published figures (method effect 0, up to the 15 significant digits of
+  the numbers written in the catfile: at most 2e-14 relative on the 19 perils of the sample folder,
+  YOY-020); the effect holds the code
   changes, and the first year the move from R to Python (other random numbers, R bugs fixed). If the
   run settings of N differ from those of N-1, a step "run settings" after 0b switches them (not
   computed when they are the same, the usual case).
@@ -236,8 +247,8 @@ Outputs:
 | YOY-015 | Common random numbers: the effect of a small change is smooth (no Monte Carlo noise) |
 | YOY-016 | Step 9 = the N run, to the last digit |
 | YOY-017 | N-1 recomputed + sum of the effects = N, exactly |
-| YOY-018 | Step 0a: published figures read from a Python N-1 output folder |
-| YOY-019 | Step 0a: published figures read from an R N-1 Result Report (Raw data) |
+| YOY-018 | Step 0a: published figures read from the outputs of the previous year run |
+| YOY-019 | Step 0a from a catfile outside the layout of the tool (found by content); report different from the catfile: warning, catfile used |
 | YOY-020 | Method effect: 0 for an unchanged Python N-1; run settings step when they differ |
 | YOY-021 | yoy.csv and yoy_changes.csv content |
 | YOY-022 | Waterfall sheet of result_report.xlsx |

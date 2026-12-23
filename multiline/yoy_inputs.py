@@ -19,15 +19,19 @@ one for the run) and a peril with a year-on-year error simply has no year-on-yea
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from multiline.checks import catfile_name
 from multiline.csv_files import CsvFormatError, read_csv_table
 from multiline.inputs import load_perils, read_parameters, read_run_settings
 from multiline.issues import IssueLog
 from multiline.model import Scenario
+from multiline.outputs import BACKTESTS_DIR, CATFILE_DIR, SNAPSHOT_DIR, STEC_FILE
 
 MAPPING_FILE = "LoB_mapping_previous_year.csv"
 MAPPING_COLUMNS = {"previous": ("lobpreviousyear", "previouslob", "lobn1"), "current": ("lob", "lobname")}
 PREVIOUS_YEAR = "previous year"
 RUN_SHEET_CELL = "parameters.xlsx (sheet Run) - cell 'Previous year input folder'"
+OUTPUTS_CELL = "parameters.xlsx (sheet Run) - cell 'Previous year output folder'"
+CATFILE_HEADER = ("Model_ID", "Year", "EventID")
 CONVERT_HINT = ("convert the folder once to the current format: "
                 "python tools/convert_legacy_inputs.py <previous year folder> <new folder>")
 
@@ -46,6 +50,8 @@ class PreviousYearPeril:
     unit_factor: float             # N-1 amount x unit_factor = amount in the unit of N
     simulated_years: int           # run settings of N-1 (Run sheet of its parameters.xlsx; step 0b)
     catfile_years: int
+    published: Path = None         # catfile of the previous year run (published figures, step 0a)
+    published_report: Path = None  # stec.csv of the previous year run, to check the catfile against
 
 
 @dataclass
@@ -90,7 +96,84 @@ def load_previous_year(settings, perils, inputs_dir):
         prepared.simulated_years = result.settings.simulated_years
         prepared.catfile_years = result.settings.catfile_years
         result.perils[name] = prepared
+    find_published(result, settings)
     return result
+
+
+# ------------------------------------------------------------------ published figures (step 0a)
+
+def previous_outputs_folder(settings):
+    """Output folder of the previous year run: the Run sheet cell, else the run folder when the previous
+    year input folder is the inputs_snapshot of a run; None when unknown."""
+    if settings.previous_year_outputs is not None:
+        return Path(settings.previous_year_outputs)
+    folder = Path(settings.previous_year_inputs)
+    return folder.parent if folder.name == SNAPSHOT_DIR else None
+
+
+def catfile_header(path):
+    """LoB columns of a ReMetrica catfile (header Model_ID, Year, EventID, LoBs...), None if the CSV
+    file is not a catfile."""
+    try:
+        with open(path, encoding="utf-8-sig", errors="replace") as handle:
+            line = handle.readline()
+    except OSError:
+        return None
+    cells = [cell.strip().strip('"') for cell in line.strip().split(",")]
+    return tuple(cells[3:]) if tuple(cells[:3]) == CATFILE_HEADER and len(cells) > 3 else None
+
+
+def find_published(result, settings):
+    """Catfile of each matched peril in the previous year output folder (PreviousYearPeril.published).
+
+    The catfile written by the tool (<peril>/catfile/<catfile name>) is taken first; otherwise the only
+    catfile of the folder whose LoB columns are those of the previous year peril and whose name holds
+    its entity and peril codes (e.g. a catfile written by another tool). Not found or ambiguous: a
+    warning, the analysis starts at step 0b.
+    """
+    if not result.perils:
+        return
+    folder = previous_outputs_folder(settings)
+    if folder is None:
+        result.run_log.warning("YOY-PUBLISHED", "no previous year output folder: the published figures (step 0a) "
+                               "are not shown", OUTPUTS_CELL, hint="give the output folder of the previous year run "
+                               "(or give its inputs_snapshot as previous year input folder)")
+        return
+    if not folder.is_dir():
+        result.run_log.warning("YOY-PUBLISHED", f"previous year output folder not found: {folder}; the published "
+                               "figures (step 0a) are not shown", OUTPUTS_CELL)
+        return
+    catfiles = {}
+    for path in sorted(folder.rglob("*.csv")):
+        if SNAPSHOT_DIR in path.relative_to(folder).parts:
+            continue
+        columns = catfile_header(path)
+        if columns is not None:
+            catfiles[path] = columns
+    for name, matched in result.perils.items():
+        previous = result.previous[matched.name][0]
+        expected = folder / matched.name / CATFILE_DIR / catfile_name(previous.parameters)
+        lobs = set(previous.lobs)
+        if expected in catfiles and set(catfiles[expected]) == lobs:
+            found = [expected]
+        else:
+            codes = {previous.parameters.entity_code, previous.parameters.peril_code}
+            found = [path for path, columns in catfiles.items()
+                     if set(columns) == lobs and codes <= set(path.stem.split("_"))]
+        log = result.logs[name]
+        if len(found) == 1:
+            matched.published = found[0]
+            report = found[0].parent.parent / BACKTESTS_DIR / STEC_FILE
+            matched.published_report = report if report.is_file() else None
+        elif not found:
+            log.warning("YOY-PUBLISHED", f"no catfile of the previous year peril {matched.name} in {folder}: the "
+                        "published figures (step 0a) are not shown", OUTPUTS_CELL,
+                        hint=f"expected {expected.relative_to(folder).as_posix()}, or a catfile with the LoB "
+                             f"columns {', '.join(sorted(lobs))}")
+        else:
+            log.warning("YOY-PUBLISHED", f"several catfiles of the previous year peril {matched.name}: "
+                        f"{', '.join(path.relative_to(folder).as_posix() for path in found)}; the published "
+                        "figures (step 0a) are not shown", OUTPUTS_CELL, hint="keep one catfile per peril")
 
 
 # ------------------------------------------------------------------ folder

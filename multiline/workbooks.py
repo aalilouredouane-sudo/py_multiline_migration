@@ -108,6 +108,10 @@ RUN_SETTING_SPECS = (
     ParameterSpec("previous_year_inputs", "YEAR-ON-YEAR", "Previous year input folder", "path",
                   "Input folder of the previous year: empty = no year-on-year analysis.",
                   required=False),
+    ParameterSpec("previous_year_outputs", "YEAR-ON-YEAR", "Previous year output folder", "path",
+                  "Output folder of the previous year run (its catfiles give the published figures). Empty: the "
+                  "run folder when the previous year input folder is its inputs_snapshot.",
+                  required=False),
 )
 
 # ---------------------------------------------------------------------------- styles

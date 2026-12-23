@@ -23,7 +23,7 @@ from multiline.inputs import LEGACY_USER_CHOICE, MISS_FACTORS_FILE, load_perils,
 from multiline.issues import IssueLog
 from multiline.model import SIMULATION_SEED
 from multiline.downsizing import CatfileError, build_catfile
-from multiline.outputs import (BACKTESTS_DIR, CALIBRATION_DIR, CATFILE_DIR, PLOTS_DIR, SUMMARY_FILE,
+from multiline.outputs import (BACKTESTS_DIR, CALIBRATION_DIR, CATFILE_DIR, PLOTS_DIR, SNAPSHOT_DIR, SUMMARY_FILE,
                                full_size_catfile_name, severity_table_name, write_peril_outputs, write_summary)
 from multiline.report import build_peril_report, build_run_report
 from multiline.report_excel import write_excel_report
@@ -33,7 +33,6 @@ from multiline.logs import close_logging, get_logger, setup_logging
 from multiline.yoy import YoyError, run_yoy
 from multiline.yoy_inputs import PREVIOUS_YEAR, load_previous_year
 
-SNAPSHOT_DIR = "inputs_snapshot"
 CHECKS_FILE = "input_checks.csv"
 REPORT_FILE = "report.html"
 EXCEL_REPORT_FILE = "result_report.xlsx"
@@ -278,6 +277,8 @@ def describe_change(change):
         return f"{where}{change.item} {change.note}"
     if change.item in ("LoB removed", "LoB added"):
         return f"{change.item}: {change.lob}"
+    if change.item == "published figures":
+        return f"catfile {Path(change.previous).name}"
 
     def text(value):
         if isinstance(value, float):
