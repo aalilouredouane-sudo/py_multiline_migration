@@ -239,7 +239,8 @@ class TestRunOutputs(TraceableTestCase):
             output = Path(tmp) / "out"
             with mock.patch.object(pipeline, "build_catfile", failing_first), \
                     self.assertLogs("multiline", level="INFO"):
-                exit_code = run(inputs, output_dir=output)
+                # one peril at a time: the patched build_catfile exists in this process only
+                exit_code = run(inputs, output_dir=output, workers=1)
             checks = pd.read_csv(output / "input_checks.csv")
             summary = pd.read_excel(output / "summary.xlsx", sheet_name="Perils").set_index("peril")
             self.check_equal("exit code", exit_code, 1)

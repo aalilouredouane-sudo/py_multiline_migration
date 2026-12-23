@@ -321,7 +321,13 @@ and OEP (largest event) of the total and of each LoB, read with R's quantile typ
 scenario backtest compares the simulated OEP of each LoB with its exact OEP at RP1, RP2
 and RP 200, with a z-score and a 95 % Monte Carlo band. Each peril has its own random
 stream, derived from the fixed seed and its entity, peril, zone and currency codes (R
-used the same seed for every peril, BUG-007). Random numbers differ from R's, so the
+used the same seed for every peril, BUG-007). Each random number has a fixed address
+(year; year, rank of the event in the year, LoB name) and the number of events of a year
+is drawn by inversion of the frequency cdf: a change of input moves only what it changes
+(common random numbers for the year-on-year steps), and the results do not depend on how
+the simulation is split. Several perils are simulated at once, one per processor (one
+processor left free, bounded by the memory); the results and run.log do not depend on it
+(test SIM-013). Random numbers differ from R's, so the
 parity is statistical: checked against the exact model and against R's own simulation
 (`tools/compare_simulation_with_r.py`, no unexplained difference).
 

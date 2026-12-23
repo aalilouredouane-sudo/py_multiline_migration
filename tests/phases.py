@@ -220,10 +220,11 @@ PHASES = [
         "python": ["multiline/simulation.py", "multiline/pipeline.py (simulation step)",
                    "tools/r_eval_simulation.R", "tools/compare_simulation_with_r.py", "tools/dump_r_quantiles.R",
                    "tools/extract_r_event_years.py"],
-        "tests": _ids("SIM", range(1, 11)) + ["PAR-003", "REF-005", "BUG-007"],
+        "tests": _ids("SIM", range(1, 14)) + ["PAR-003", "REF-005", "BUG-007"],
         "r_coverage": [
             ("0-DistributionS4.R", "get.random.number(Poisson / NegBin): rpois, rnbinom", "simulation.simulate_counts",
-             "Migrated", "numpy generator (statistical parity)", "SIM-001, PAR-003"),
+             "Migrated", "inversion of the frequency cdf, random numbers at fixed addresses (statistical parity)",
+             "SIM-001, SIM-011, SIM-012, PAR-003"),
             ("3-random_loss_generatorfunctions.R", "reduce_correlation_matrix (LoBs at 1 share a variate)",
              "simulation.copula_factor", "Migrated", "singular positive semi-definite matrices also accepted "
                                                      "(R's chol() stops)", "SIM-002"),

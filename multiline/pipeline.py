@@ -7,7 +7,12 @@ simulated one at a time and their simulation is released once its outputs are wr
 """
 
 import csv
+import logging
+import multiprocessing
+import os
 import shutil
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from datetime import datetime
 from pathlib import Path
 
@@ -174,6 +179,115 @@ def simulate_and_write(name, peril, calibration, settings, output_dir, log, logg
     return details
 
 
+# ------------------------------------------------------------------------------------ perils in parallel
+
+BYTES_PER_VALUE = 8
+MEMORY_SHARE = 0.5           # share of the physical memory the parallel perils may use together
+
+
+class _RecordList(logging.Handler):
+    """Keeps the log messages of a peril run in a worker process, to replay them in the run log."""
+
+    def __init__(self):
+        super().__init__(logging.DEBUG)
+        self.records = []
+
+    def emit(self, record):
+        self.records.append((record.levelno, record.getMessage()))
+
+
+def _peril_job(job):
+    """Simulate and write one peril (in a worker process): (details, issues, log messages)."""
+    name, peril, calibration, settings, output_dir = job
+    logger = logging.getLogger(f"multiline.worker.{os.getpid()}")
+    logger.handlers.clear()
+    logger.propagate = False
+    logger.setLevel(logging.DEBUG)
+    records = _RecordList()
+    logger.addHandler(records)
+    peril_log = IssueLog()
+    details = simulate_and_write(name, peril, calibration, settings, output_dir, peril_log, logger)
+    return details, peril_log, records.records
+
+
+def physical_memory():
+    """Physical memory of the computer in bytes, or None if unknown."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class MemoryStatus(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+
+            status = MemoryStatus()
+            status.dwLength = ctypes.sizeof(MemoryStatus)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+            return int(status.ullTotalPhys)
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
+def peril_memory(peril, settings):
+    """Rough peak memory of one peril run: event losses (a few copies) and annual AEP / OEP samples."""
+    columns = len(peril.lobs) + 1
+    events = settings.simulated_years * max(peril.parameters.frequency_mean, 0.0)
+    return BYTES_PER_VALUE * (4 * events * columns + 6 * settings.simulated_years * columns)
+
+
+def worker_count(names, perils, settings, memory=None, cpus=None):
+    """Number of perils simulated at once: one per processor (one processor left free), bounded by memory."""
+    cpus = cpus if cpus is not None else (os.cpu_count() or 1)
+    memory = memory if memory is not None else physical_memory()
+    if len(names) < 2 or cpus < 2:
+        return 1
+    largest = max(peril_memory(perils[name][0], settings) for name in names)
+    by_memory = int(MEMORY_SHARE * memory // largest) if memory else 2
+    return max(1, min(cpus - 1, len(names), by_memory))
+
+
+def simulate_perils(names, perils, calibrations, settings, output_dir, logger, workers=None):
+    """simulate_and_write for every peril, several at once in worker processes.
+
+    The log messages of each peril are replayed in the run log in the order of the perils, so that run.log
+    is the same as with one peril at a time; the results do not depend on the number of workers (each
+    peril has its own random numbers). If the worker processes fail (e.g. out of memory), the perils not
+    done yet are simulated one at a time.
+    """
+    workers = workers if workers is not None else worker_count(names, perils, settings)
+    results = {}
+    if workers > 1:
+        logger.info(f"  {workers} perils at a time ({os.cpu_count()} processors)")
+        order = sorted(names, key=lambda name: -peril_memory(perils[name][0], settings))   # largest first
+        try:
+            with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn")) as pool:
+                futures = {name: pool.submit(_peril_job, (name, perils[name][0], calibrations[name], settings,
+                                                          output_dir)) for name in order}
+                for name in names:
+                    results[name] = futures[name].result()
+                    _replay(name, results[name], perils, logger)
+        except BrokenProcessPool:
+            logger.warning("  the parallel simulation stopped (not enough memory?): the remaining perils are "
+                           "simulated one at a time")
+    for name in names:
+        if name not in results:
+            results[name] = _peril_job((name, perils[name][0], calibrations[name], settings, output_dir))
+            _replay(name, results[name], perils, logger)
+    return {name: results[name][0] for name in names}
+
+
+def _replay(name, result, perils, logger):
+    _, peril_log, records = result
+    for level, message in records:
+        logger.log(level, message)
+    log_issues(logger, name, peril_log)
+    perils[name][1].extend(peril_log)
+
+
 def write_reports(output_dir, settings, inputs_dir, run_log, perils, calibrations, details, logger):
     """result_report.xlsx of every downsized peril and report.html of the run. A report that
     cannot be written is logged as an error; it never stops the run. Return True if report.html
@@ -204,11 +318,14 @@ def write_reports(output_dir, settings, inputs_dir, run_log, perils, calibration
 UNEXPECTED_ERROR_EXIT_CODE = 2
 
 
-def run(inputs_dir, output_dir=None):
+def run(inputs_dir, output_dir=None, workers=None):
     """Run the model on every peril of inputs_dir. Return a process exit code: 0 success,
-    1 errors in the inputs or the outputs (reported), 2 unexpected error (details in run.log)."""
+    1 errors in the inputs or the outputs (reported), 2 unexpected error (details in run.log).
+
+    workers: number of perils simulated at once (default: from the processors and the memory); the
+    results do not depend on it."""
     try:
-        return _run(Path(inputs_dir), output_dir)
+        return _run(Path(inputs_dir), output_dir, workers)
     except KeyboardInterrupt:
         get_logger().error("Run interrupted by the user.")
         return UNEXPECTED_ERROR_EXIT_CODE
@@ -223,7 +340,7 @@ def run(inputs_dir, output_dir=None):
         close_logging()
 
 
-def _run(inputs_dir, output_dir):
+def _run(inputs_dir, output_dir, workers=None):
     logger = setup_logging()
     if not inputs_dir.is_dir():
         logger.error(f"Input folder not found: {inputs_dir}")
@@ -299,12 +416,8 @@ def _run(inputs_dir, output_dir):
         logger.info("")
         logger.info(f"Simulating {settings.simulated_years:,} years and downsizing to {settings.catfile_years:,} "
                     f"catfile years for {len(ready)} peril(s)")
-    for name in ready:
-        peril, log = perils[name]
-        peril_log = IssueLog()
-        details[name] = simulate_and_write(name, peril, calibrations[name], settings, output_dir, peril_log, logger)
-        log_issues(logger, name, peril_log)
-        log.extend(peril_log)
+    if ready:
+        details.update(simulate_perils(ready, perils, calibrations, settings, output_dir, logger, workers))
     write_issues(output_dir / CHECKS_FILE, run_log, perils)
     try:
         write_summary(output_dir / SUMMARY_FILE, run_log, perils, details)
