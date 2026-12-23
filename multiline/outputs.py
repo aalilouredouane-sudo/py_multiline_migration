@@ -36,12 +36,14 @@ from multiline.distributions import Custom
 from multiline.downsizing import (CATFILE_RETURN_PERIODS, MODEL_ID, catfile_curves, downsizing_backtest,
                                   full_size_stec, stec)
 from multiline.frequency import NEGATIVE_BINOMIAL
+from multiline.inputs import SNAPSHOT_DIR  # noqa: F401 - re-exported (run folder layout)
 from multiline.simulation import CURVE_RETURN_PERIODS, TOTAL, curves
 
 CALIBRATION_DIR = "calibration"
 BACKTESTS_DIR = "backtests"
 CATFILE_DIR = "catfile"
 PLOTS_DIR = "plots"
+STEC_FILE = "stec.csv"
 SUMMARY_FILE = "summary.xlsx"
 
 
@@ -308,7 +310,7 @@ def write_peril_outputs(folder, peril, calibration, result, backtest, catfile, s
     write_curves(backtests / "aep_oep_catfile.csv", figures.catfile_curves, CATFILE_RETURN_PERIODS,
                  figures.catfile_columns)
     write_downsizing(backtests / "downsizing.csv", figures.downsizing)
-    write_stec(backtests / "stec.csv", figures.catfile_stec, figures.full_stec)
+    write_stec(backtests / STEC_FILE, figures.catfile_stec, figures.full_stec)
 
     write_remetrica_catfile(folder / CATFILE_DIR / catfile_name(peril.parameters), catfile)
     if settings.full_size_catfile:
@@ -322,10 +324,13 @@ def write_peril_outputs(folder, peril, calibration, result, backtest, catfile, s
 
 # ------------------------------------------------------------------------------- run summary
 
-def write_summary(path, run_log, perils, details):
-    """summary.xlsx: Perils (one row each), STEC (catfile, per column), Issues.
+def write_summary(path, run_log, perils, details, previous_year=None, yoy=None):
+    """summary.xlsx: Perils (one row each), STEC (catfile, per column), Issues; YoY (one row per
+    peril) when a previous year is set.
 
-    details: {peril name: dict(frequency, events, catfile_events, catfile, stec, full_stec)}.
+    details: {peril name: dict(frequency, events, catfile_events, catfile, stec, full_stec)};
+    previous_year: PreviousYearInputs or None (its issues go to the Issues sheet);
+    yoy: (rows, columns) of the YoY sheet (yoy_outputs.yoy_summary_rows) or None.
     """
     import pandas as pd
 
@@ -355,7 +360,11 @@ def write_summary(path, run_log, perils, details):
             stec_rows.append({"peril": name, "column": column, "mean annual loss": values[0],
                               "AEP 200": values[1], "STEC": values[2],
                               "STEC full simulation": full_values[2]})
-    for owner, log in [("(run)", run_log), *((name, log) for name, (_, log) in perils.items())]:
+    logs = [("(run)", run_log), *((name, log) for name, (_, log) in perils.items())]
+    if previous_year is not None:
+        logs += [("(year-on-year)", previous_year.run_log), *((f"{name} (year-on-year)", log)
+                                                              for name, log in previous_year.logs.items())]
+    for owner, log in logs:
         for issue in log.issues:
             issue_rows.append({"peril": owner, "severity": issue.severity, "code": issue.code, "file": issue.file,
                                "location": issue.location, "message": issue.message, "hint": issue.hint})
@@ -369,6 +378,9 @@ def write_summary(path, run_log, perils, details):
         "Issues": pd.DataFrame(issue_rows, columns=["peril", "severity", "code", "file", "location", "message",
                                                     "hint"]),
     }
+    if yoy is not None:
+        rows, columns = yoy
+        sheets["YoY"] = pd.DataFrame(rows, columns=columns)
     with pd.ExcelWriter(path, engine="openpyxl") as writer:
         for sheet, frame in sheets.items():
             frame.to_excel(writer, sheet_name=sheet, index=False)

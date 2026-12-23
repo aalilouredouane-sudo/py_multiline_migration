@@ -28,6 +28,11 @@ from multiline.simulation import (
     check_backtest,
     copula_factor,
     curves,
+    STREAM_COUNTS,
+    STREAM_MISS,
+    STREAM_SEVERITY,
+    RandomStreams,
+    lob_key,
     peril_seed,
     r_quantile_type4,
     scenario_backtest,
@@ -73,7 +78,8 @@ class TestFrequencyAndCopula(TraceableTestCase):
         """[SIM-001] The simulated numbers of events per year follow the peril frequency
 
         Purpose: the number of events of each simulated year is drawn from the peril
-            frequency (Poisson, or Negative Binomial with R's size / prob parameters).
+            frequency (Poisson, or Negative Binomial with R's size / prob parameters), by
+            inversion of its cdf from one uniform per year (random numbers at fixed addresses).
         Source: 3-random_loss_generatorfunctions.R (multiline_losses: get.random.number
             -> rpois / rnbinom); frozen event years of the R test runs
             (tests/data/r_reference/simulation/event_years.csv, tools/extract_r_event_years.py).
@@ -86,7 +92,8 @@ class TestFrequencyAndCopula(TraceableTestCase):
         for seed, frequency in enumerate((FrequencyModel(POISSON, 0.1, 0.1), FrequencyModel(POISSON, 3.0, 3.0),
                                           FrequencyModel(NEGATIVE_BINOMIAL, 0.08, 0.12),
                                           FrequencyModel(NEGATIVE_BINOMIAL, 1.0, 4.0))):
-            counts = simulate_counts(frequency, years, np.random.default_rng(seed))
+            uniforms = RandomStreams(seed).year_uniforms(STREAM_COUNTS, np.arange(1, years + 1))
+            counts = simulate_counts(frequency, uniforms)
             law = stats.poisson(frequency.mean) if frequency.distribution == POISSON else \
                 stats.nbinom(frequency.r, frequency.p)
             name = f"{frequency.distribution} {frequency.mean:g} / {frequency.variance:g}"
@@ -353,6 +360,190 @@ class TestBacktest(TraceableTestCase):
                          base)
         self.check_true("seed for another peril", peril_seed(replace(parameters, peril_code="XX")).entropy != base)
         self.check_true("seed for another zone", peril_seed(replace(parameters, zone_code="DEU")).entropy != base)
+
+    def test_common_random_numbers(self):
+        """[SIM-011] Random numbers at fixed addresses: a change of input only moves what it changes
+
+        Purpose: the year-on-year analysis compares simulations that differ by one input; with
+            common random numbers the change between two steps is the effect of that input, not
+            Monte Carlo noise, and a run with or without year-on-year analysis gives the same
+            results. Each random number depends only on the seed of the peril and on its address
+            (year; year, rank of the event in the year and LoB name).
+        Source: year-on-year design (decision of 2026-12-22: a run without YoY gives the same N
+            as a run with YoY); multi_lob/Construction (5 LoBs).
+        Expected: (1) the result does not depend on the chunk size; (2) the first 20,000 years of
+            a 40,000-year run are those of a 20,000-year run; (3) a 10 % higher frequency only adds
+            events (never fewer events in a year) and the events kept have the same losses;
+            (4) a higher miss factor of one LoB only removes losses of that LoB (its other losses
+            unchanged), the other LoBs identical; (5) another severity of one LoB changes only that
+            LoB; (6) a new LoB placed last (by name) leaves the other LoBs identical.
+        """
+        from dataclasses import replace
+        peril, calibration = calibrated(TEST_INPUTS / "multi_lob" / "Construction")
+        names = peril.lob_names
+        years = 40_000
+        base = simulate_peril(peril, calibration, years)
+        chunked = simulate_peril(peril, calibration, years, chunk_events=997)
+        self.check_true("(1) same result with chunks of 997 events",
+                        np.array_equal(base.event_years, chunked.event_years) and np.array_equal(base.losses,
+                                                                                                 chunked.losses),
+                        f"{base.events:,} events")
+        half = simulate_peril(peril, calibration, years // 2)
+        kept = base.event_years <= years // 2
+        self.check_true("(2) first 20,000 years identical in a 40,000-year run",
+                        np.array_equal(base.event_years[kept], half.event_years)
+                        and np.array_equal(base.losses[kept], half.losses), f"{half.events:,} events")
+
+        frequency = calibration.frequency
+        higher = replace(calibration, frequency=FrequencyModel(frequency.distribution, frequency.mean * 1.1,
+                                                               frequency.variance * 1.1))
+        more = simulate_peril(peril, higher, years)
+        counts = np.bincount(base.event_years, minlength=years + 1)
+        more_counts = np.bincount(more.event_years, minlength=years + 1)
+        self.check_true("(3) never fewer events in a year", bool((more_counts >= counts).all()),
+                        f"{base.events:,} -> {more.events:,} events, {int((more_counts != counts).sum()):,} years "
+                        "changed")
+        rank = np.arange(more.events) - np.repeat(np.cumsum(more_counts) - more_counts, more_counts)
+        same_events = rank < counts[more.event_years]
+        self.check_true("(3) events kept have the same losses", np.array_equal(more.losses[same_events], base.losses),
+                        f"{int(same_events.sum()):,} events compared")
+
+        target = names[0]
+        lobs = dict(peril.lobs)
+        lobs[target] = replace(lobs[target], miss_factor=min(1.0, lobs[target].miss_factor + 0.3))
+        missed = simulate_peril(replace(peril, lobs=lobs), calibration, years)
+        column = names.index(target)
+        others = [i for i in range(len(names)) if i != column]
+        removed = (base.losses[:, column] > 0) & (missed.losses[:, column] == 0)
+        self.check_true("(4) miss factor: only losses of that LoB removed, the rest unchanged",
+                        np.array_equal(missed.losses[:, others], base.losses[:, others])
+                        and bool((missed.losses[:, column][~removed] == base.losses[:, column][~removed]).all())
+                        and not bool(((base.losses[:, column] == 0) & (missed.losses[:, column] > 0)).any()),
+                        f"{int(removed.sum()):,} losses of {target} removed")
+
+        severities = dict(calibration.lobs)
+        severities[target] = calibration.lobs[names[1]]
+        other_law = simulate_peril(peril, replace(calibration, lobs=severities), years)
+        self.check_true("(5) severity of one LoB: the other LoBs identical",
+                        np.array_equal(other_law.losses[:, others], base.losses[:, others])
+                        and not np.array_equal(other_law.losses[:, column], base.losses[:, column]),
+                        f"{target} simulated with the law of {names[1]}")
+
+        new_name = "ZZZ_New_LoB"
+        lobs = dict(peril.lobs)
+        lobs[new_name] = replace(peril.lobs[names[0]], name=new_name)
+        correlation = peril.correlation.copy()
+        correlation.loc[new_name] = 0.3
+        correlation[new_name] = 0.3
+        correlation.loc[new_name, new_name] = 1.0
+        severities = dict(calibration.lobs)
+        severities[new_name] = calibration.lobs[names[0]]
+        added = simulate_peril(replace(peril, lobs=lobs, correlation=correlation),
+                               replace(calibration, lobs=severities), years)
+        self.check_true("(6) new LoB last: the other LoBs identical",
+                        added.lob_names[:-1] == names and np.array_equal(added.losses[:, :-1], base.losses),
+                        f"{len(names)} LoBs + {new_name}")
+
+    def test_random_number_quality(self):
+        """[SIM-012] The random numbers at fixed addresses are uniform and independent
+
+        Purpose: the counter-based random numbers (SplitMix64 finaliser of the address) replace
+            numpy's generator: they must be uniform in (0, 1) and independent between years,
+            ranks, LoBs and streams.
+        Source: multiline/simulation.py (RandomStreams); statistical tests at 1,000,000 values.
+        Expected: every value in (0, 1); Kolmogorov-Smirnov p-value above 0.001 for the year,
+            severity and miss streams; mean and variance within 4.5 standard errors of 1/2 and
+            1/12; correlation between consecutive years, ranks 0 and 1 of a year, two LoBs, the
+            severity and miss streams, and the year and severity streams within 4.5 / sqrt(n);
+            different LoB names give different keys; different seeds give different numbers.
+        """
+        size = 1_000_000
+        streams = RandomStreams(20240101)
+        years = np.arange(1, size + 1)
+        zero = np.zeros(size, dtype=np.int64)
+        keys = [lob_key("Hull"), lob_key("Cargo")]
+        year_u = streams.year_uniforms(STREAM_COUNTS, years)
+        severity = streams.lob_uniforms(streams.event_states(STREAM_SEVERITY, years, zero), keys)
+        miss = streams.lob_uniforms(streams.event_states(STREAM_MISS, years, zero), keys)
+        rank_1 = streams.lob_uniforms(streams.event_states(STREAM_SEVERITY, years, zero + 1), keys)
+        for label, values in (("year stream", year_u), ("severity stream", severity[:, 0]),
+                              ("miss stream", miss[:, 1])):
+            self.check_true(f"{label}: in (0, 1)", bool(((values > 0) & (values < 1)).all()),
+                            f"min {values.min():.2e}, max 1 - {1 - values.max():.2e}")
+            p_value = stats.kstest(values, "uniform").pvalue
+            self.check_true(f"{label}: Kolmogorov-Smirnov", p_value > 0.001, f"p = {p_value:.3f}")
+            z_mean = (values.mean() - 0.5) / math.sqrt(1 / 12 / size)
+            z_var = (values.var() - 1 / 12) / math.sqrt(1 / 180 / size)
+            self.check_true(f"{label}: mean and variance", abs(z_mean) <= Z_BOUND and abs(z_var) <= Z_BOUND,
+                            f"z = {z_mean:.2f}, {z_var:.2f}")
+        bound = Z_BOUND / math.sqrt(size)
+        for label, first, second in (("consecutive years", year_u[:-1], year_u[1:]),
+                                     ("ranks 0 and 1", severity[:, 0], rank_1[:, 0]),
+                                     ("two LoBs", severity[:, 0], severity[:, 1]),
+                                     ("severity and miss streams", severity[:, 0], miss[:, 0]),
+                                     ("year and severity streams", year_u, severity[:, 0])):
+            correlation = np.corrcoef(first, second)[0, 1]
+            self.check_true(f"no correlation: {label}", abs(correlation) <= bound,
+                            f"{correlation:.5f} (bound {bound:.5f})")
+        self.check_true("different keys for different LoB names", lob_key("Hull") != lob_key("Hull ")
+                        and lob_key("Hull") != lob_key("Cargo"))
+        self.check_true("different numbers for another seed",
+                        not np.array_equal(RandomStreams(1).year_uniforms(STREAM_COUNTS, years[:10]), year_u[:10]))
+
+    def test_parallel_perils(self):
+        """[SIM-013] Perils simulated in parallel give the same outputs and run.log as one at a time
+
+        Purpose: the perils are simulated several at once in worker processes (decision of
+            2026-12-22, optimisation); the results must not depend on it, run.log must keep the
+            order of the perils, and the number of processes must stay within the processors and
+            the memory of the computer. The worker processes are started with "spawn", the only
+            method on Windows (each process starts a fresh Python).
+        Source: multiline/pipeline.py (simulate_perils, worker_count).
+        Expected: 3 perils, run with 3 workers and with 1: every CSV output identical byte for
+            byte, run.log identical once the time stamps and the line on the number of workers are
+            removed, exit code 0 both times; worker_count: 1 for one peril or one processor, at most
+            processors - 1 and the number of perils, at least 1 when memory is short.
+        """
+        import re
+        from multiline.pipeline import peril_memory, worker_count
+        with tempfile.TemporaryDirectory() as tmp:
+            inputs = Path(tmp) / "inputs"
+            for name, zone in (("first", "France"), ("second", "Germany"), ("third", "Spain")):
+                write_peril(inputs / name, parameters={"zone": zone})
+            write_run_settings(inputs, {"simulated_years": 20_000, "catfile_years": 1_000, "plots": "No"})
+            outputs = {}
+            for workers in (3, 1):
+                output = Path(tmp) / f"out_{workers}"
+                with self.assertLogs("multiline", level="INFO"):
+                    self.check_equal(f"exit code with {workers} worker(s)", run(inputs, output_dir=output,
+                                                                               workers=workers), 0)
+                outputs[workers] = output
+            csv_files = sorted(p.relative_to(outputs[1]) for p in outputs[1].rglob("*.csv")
+                               if "inputs_snapshot" not in p.parts)
+            different = [str(p) for p in csv_files if (outputs[1] / p).read_bytes() != (outputs[3] / p).read_bytes()]
+            self.check_true("same CSV outputs", bool(csv_files) and not different,
+                            f"{len(csv_files)} files, different: {different}")
+
+            def log_lines(output):
+                lines = (output / "run.log").read_text(encoding="utf-8").splitlines()
+                lines = [re.sub(r"^\S+ \S+ ", "", line) for line in lines if "at a time" not in line]
+                return [line.replace(str(output), "<output>") for line in lines]
+            self.check_true("same run.log", log_lines(outputs[1]) == log_lines(outputs[3]),
+                            f"{len(log_lines(outputs[1]))} lines")
+
+        peril, _ = calibrated(TEST_INPUTS / "multi_lob" / "Construction")
+        from multiline.model import RunSettings
+        settings = RunSettings(simulated_years=1_000_000, catfile_years=50_000)
+        perils = {f"p{i}": (peril, None) for i in range(6)}
+        need = peril_memory(peril, settings)
+        names = list(perils)
+        self.check_equal("one peril", worker_count(names[:1], perils, settings, memory=10 ** 12, cpus=8), 1)
+        self.check_equal("one processor", worker_count(names, perils, settings, memory=10 ** 12, cpus=1), 1)
+        self.check_equal("processors - 1", worker_count(names, perils, settings, memory=10 ** 12, cpus=4), 3)
+        self.check_equal("number of perils", worker_count(names, perils, settings, memory=10 ** 12, cpus=64), 6)
+        self.check_equal("memory bound", worker_count(names, perils, settings, memory=int(need * 4 / 0.5), cpus=64),
+                         4)
+        self.check_equal("memory short", worker_count(names, perils, settings, memory=need, cpus=64), 1)
 
     def test_pipeline_simulates_every_peril(self):
         """[SIM-010] The run simulates every calibrated peril and reports the scenario backtest

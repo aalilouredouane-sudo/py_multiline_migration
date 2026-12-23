@@ -87,8 +87,10 @@ PHASES = [
             ("1-datatreatment.R", "LoBs reordered by the correlation matrix, Distributions_LoB read by position",
              "every input keyed by LoB name", "Fixed", "BUG-001", "BUG-001"),
             ("1-datatreatment.R", "PML from Limit, custom PMLs added", "inputs.assemble_peril", "Migrated", "", "INP-012, INP-018"),
-            ("1-datatreatment.R", "lines 155-330: AoC N-1 inputs", "CHK-LEGACY-AOC (detected, not used)",
-             "Planned (post-migration)", "AoC / YoY topic; a legacy AoC request is reported as ignored", "CHK-021"),
+            ("1-datatreatment.R", "lines 155-330: AoC N-1 inputs",
+             "CHK-LEGACY-AOC (legacy AoC_bool not used, see phase 8)", "Replaced",
+             "the year-on-year analysis is asked for in parameters.xlsx; a legacy AoC request points to it",
+             "CHK-021"),
             ("1-datatreatmentfunctions.R", "treatment.scenarios, apply_filters_scenarios, scenario.check.*, checkLowLevel, checkDateFormat",
              "-", "Dropped (dead code)", "never called by the R tool", "-"),
             ("-", "checks absent from R: correlation shape / symmetry / diagonal / range / PSD, numbers, "
@@ -220,10 +222,11 @@ PHASES = [
         "python": ["multiline/simulation.py", "multiline/pipeline.py (simulation step)",
                    "tools/r_eval_simulation.R", "tools/compare_simulation_with_r.py", "tools/dump_r_quantiles.R",
                    "tools/extract_r_event_years.py"],
-        "tests": _ids("SIM", range(1, 11)) + ["PAR-003", "REF-005", "BUG-007"],
+        "tests": _ids("SIM", range(1, 14)) + ["PAR-003", "REF-005", "BUG-007"],
         "r_coverage": [
             ("0-DistributionS4.R", "get.random.number(Poisson / NegBin): rpois, rnbinom", "simulation.simulate_counts",
-             "Migrated", "numpy generator (statistical parity)", "SIM-001, PAR-003"),
+             "Migrated", "inversion of the frequency cdf, random numbers at fixed addresses (statistical parity)",
+             "SIM-001, SIM-011, SIM-012, PAR-003"),
             ("3-random_loss_generatorfunctions.R", "reduce_correlation_matrix (LoBs at 1 share a variate)",
              "simulation.copula_factor", "Migrated", "singular positive semi-definite matrices also accepted "
                                                      "(R's chol() stops)", "SIM-002"),
@@ -335,7 +338,7 @@ PHASES = [
         "python": ["multiline/report.py", "multiline/report_html.py", "multiline/report_excel.py",
                    "multiline/outputs.py (PerilFigures, compute_figures)",
                    "multiline/pipeline.py (write_reports)"],
-        "tests": _ids("RPT", range(1, 10)),
+        "tests": _ids("RPT", range(1, 11)),
         "r_coverage": [
             ("4-create_output.R", "copy of the template P_XXX_S6_M_ManMade_Result_report_.xlsx, renamed "
                                   "P_Ren<year>_<peril>_<entity>_S6_M_ManMade_Result_Report.xlsx",
@@ -395,6 +398,62 @@ PHASES = [
                                          "(tools/compare_end_to_end_with_r.py)", "E2E-001, E2E-003"),
             ("PS6_multiline_main_eframe_Local.R", "set.seed(Target.year): same results for the same inputs",
              "SIMULATION_SEED", "Fixed", "fixed seed, one stream per peril (BUG-007)", "E2E-002"),
+        ],
+        "bugs": [],
+    },
+    {
+        "id": 8,
+        "name": "Year-on-year analysis",
+        "scope": (
+            "Post-migration: year-on-year analysis replacing the R AoC (docs/yoy.md). Y1: inputs of the previous "
+            "year (current format, an R folder converted once, cell 'Previous year input folder' of the Run "
+            "sheet), perils matched "
+            "by entity and peril, renamed LoBs through LoB_mapping_previous_year.csv (no split or merge), amounts "
+            "converted to the unit of N, same currency required; the N run unaffected. Y2: step engine (steps 0b "
+            "to 9, one group of inputs switched per step, common random numbers, invalid mixes deferred to the next "
+            "step, unchanged steps not computed, calibration cache, only the changed LoBs resimulated, step 9 = the "
+            "N run, run in the worker of the peril after its N outputs). Y3: step 0a, the published figures of "
+            "the previous year read in its catfile (found in its output folder, or by content), checked against its "
+            "stec.csv (the catfile prevails, warning); method effect 0b - 0a. Y4: outputs: yoy/yoy.csv and "
+            "yoy/yoy_changes.csv per peril, sheet YoY of result_report.xlsx (waterfall of the total STEC), tab "
+            "Year-on-year of report.html, sheet YoY of summary.xlsx; a run without previous year unchanged. Y5: "
+            "validation: N-1 folders with known changes (tools/generate_previous_year_inputs.py), the analysis finds "
+            "them and only them; every step equal to a standalone run of its inputs (tools/check_yoy_standalone.py); sensitivity of the effects to one input scaled (tools/study_yoy_sensitivity.py); one-off study of the order of the steps (tools/study_yoy_order.py); comparison "
+            "with the R AoC (tools/compare_yoy_with_r.py)."
+        ),
+        "python": ["multiline/yoy_inputs.py", "multiline/yoy.py",
+                   "multiline/pipeline.py (read_previous_year, nested_previous_year, year_on_year)",
+                   "multiline/simulation.py (simulate_peril reuse)", "multiline/checks.py (scenario_value_problems)",
+                   "multiline/yoy_outputs.py", "multiline/report.py (peril_yoy_report)",
+                   "multiline/report_excel.py (sheet YoY)", "multiline/report_html.py (tab Year-on-year)",
+                   "multiline/outputs.py (write_summary, sheet YoY)",
+                   "tools/generate_previous_year_inputs.py", "tools/study_yoy_order.py", "tools/compare_yoy_with_r.py",
+                   "tools/check_yoy_standalone.py", "tools/study_yoy_sensitivity.py"],
+        "tests": _ids("YOY", list(range(1, 31))) + ["PAR-007"],
+        "r_coverage": [
+            ("1-datatreatment.R", "lines 16-60 and 155-330: copy and reading of the N-1 inputs of the AoC (AoC step folders)",
+             "yoy_inputs.load_previous_year", "Replaced",
+             "folder given in parameters.xlsx, current format only, perils matched by entity and peril, "
+             "renamed LoBs, unit conversion, currency check", "YOY-001..YOY-008"),
+            ("0-fit_scenarios.R, 0-fit_custom.R, 0-random_loss_generator.R, 0-create_output.R",
+             "AoC steps 0 to 7: N-1 inputs switched step by step, each step refitted, resimulated (own seed) and "
+             "written as a full set of outputs", "yoy.run_yoy", "Replaced",
+             "one step engine; frequency before severity; common random numbers of the N peril; invalid mixes "
+             "deferred; unchanged steps not computed; no outputs per step (figures in memory)",
+             "YOY-009..YOY-017, YOY-025"),
+            ("0-main_inputs.R", "N-1 figures rebuilt from the Result Report of the previous year (sheets "
+                                "Input_parameters and Raw data)", "yoy.published_step", "Replaced",
+             "N-1 inputs read from its input folder; published figures read from its catfile (ReMetrica format, "
+             "any tool); the R Result Report is not read", "YOY-018..YOY-020"),
+            ("AoC Excel template", "AoC results copied by hand from the outputs of every step into an Excel "
+                                   "template (waterfall)", "yoy_outputs, report_excel, report_html", "Replaced",
+             "tables, waterfall sheet, report tab and summary sheet written by the run; a run without previous "
+             "year unchanged", "YOY-021..YOY-024, YOY-026"),
+            ("PS6_multiline_main_eframe_Local.R, 0-*.R (AoC_bool = Yes)",
+             "R AoC run: Step0 (N-1, common LoBs only) to Step7 and Central (N)", "yoy.run_yoy", "Replaced",
+             "same states compared (N-1, N, intermediate states with the same inputs switched, change N - N-1): "
+             "0 unexplained on 7 perils, max |z| 2.10; R Step0 leaves out the deleted LoBs (docs/r_differences.md)",
+             "PAR-007, YOY-027, YOY-028"),
         ],
         "bugs": [],
     },

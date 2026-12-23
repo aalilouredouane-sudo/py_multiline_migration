@@ -59,7 +59,10 @@ import compare_end_to_end_with_r as e2e  # noqa: E402
 from run_r_reference import ENTRY_SCRIPTS, patch_script  # noqa: E402
 
 from multiline.csv_files import read_csv_table  # noqa: E402
+from multiline.calibration import calibrate_peril  # noqa: E402
 from multiline.frequency import peril_frequency, thin  # noqa: E402
+from multiline.issues import IssueLog  # noqa: E402
+from multiline.oep import oep_return_period  # noqa: E402
 from multiline.inputs import load_peril  # noqa: E402
 from multiline.pipeline import run as run_python_tool  # noqa: E402
 from multiline.referential import LEGACY_ALIASES  # noqa: E402
@@ -346,6 +349,20 @@ def full_simulation_z(rps, losses, level, rp, years):
     return (math.exp(-log_rp) - p) / math.sqrt(p * (1 - p) * 2 / years)
 
 
+def exact_arbiter(section, peril, lob, column, rp, r_level, py_level, years):
+    """OEP of a LoB at RP rp: exact probability of reaching each tool's level against 1 / rp."""
+    p = 1 / rp
+    sd = math.sqrt(p * (1 - p) / years)
+    z_r = (1 / float(oep_return_period(lob.frequency, lob.severity, r_level)) - p) / sd
+    z_py = (1 / float(oep_return_period(lob.frequency, lob.severity, py_level)) - p) / sd
+    z = z_r if abs(z_r) >= abs(z_py) else z_py
+    status = NOISE if max(abs(z_r), abs(z_py)) <= Z_BOUND else UNEXPLAINED
+    return row(section, peril, "OEP full simulation", f"{column} RP {rp}", r_level, py_level, status,
+               gap=relative_gap(r_level, py_level), z=z,
+               note=f"exact model as arbiter: exact probability of reaching the level vs 1/{rp}, {years:,} years; "
+                    f"z R {z_r:+.2f}, z Python {z_py:+.2f}")
+
+
 def zero_boundary(section, peril, inputs, column, rp, r_level, py_level, years):
     """One tool gives 0 at a return period, the other a loss: the RP sits on the point mass at 0.
 
@@ -367,7 +384,14 @@ def zero_boundary(section, peril, inputs, column, rp, r_level, py_level, years):
 
 
 def compare_full_simulation(peril, r_out, py_dir, years, inputs):
-    """R's full-simulation OEP (every LoB and total) and AEP / mean of the total (downsizing check)."""
+    """R's full-simulation OEP (every LoB and total) and AEP / mean of the total (downsizing check).
+
+    For a LoB, the exact model is the arbiter: the exact probability of reaching R's level and the one of
+    reaching Python's level are each compared with 1 / RP (one-sample z-scores). This holds wherever the curve
+    is steep or has a kink (e.g. a custom table whose last segment jumps to the PML). The total has no exact
+    OEP (copula): Python's curve is read at R's level (two-sample z-score).
+    """
+    calibration = calibrate_peril(inputs, IssueLog())
     section = "4. Backtests"
     rows = []
     py = pd.read_csv(py_dir / "backtests" / "aep_oep_full_size.csv", float_precision="round_trip")
@@ -391,6 +415,10 @@ def compare_full_simulation(peril, r_out, py_dir, years, inputs):
                     continue
                 if level == 0 or py_level == 0:
                     rows.append(zero_boundary(section, peril, inputs, column, rp, level, py_level, years))
+                    continue
+                if column in calibration.lobs:
+                    rows.append(exact_arbiter(section, peril, calibration.lobs[column], column, rp, level, py_level,
+                                              years))
                     continue
                 if z is None:
                     rows.append(row(section, peril, "OEP full simulation", f"{column} RP {rp}", level, py_level,

@@ -89,6 +89,11 @@ def check_miss_factors(raw, log):
                       hint="0 = the LoB is hit by every event; 1 would mean never hit")
 
 
+def is_positive_semidefinite(values):
+    """True when the symmetric matrix values has no eigenvalue below -PSD_TOLERANCE."""
+    return float(np.linalg.eigvalsh(np.asarray(values, dtype=float)).min()) >= -PSD_TOLERANCE
+
+
 def check_correlation(raw, log):
     matrix = raw.correlation
     if matrix is None:
@@ -130,23 +135,38 @@ def check_correlation(raw, log):
         )
 
 
+def scenario_value_problems(s):
+    """Problems of the values of one scenario ({threshold, return_period_1, loss_1, return_period_2,
+    loss_2, pml}); also used for the intermediate inputs of the year-on-year analysis."""
+    problems = []
+    if s["threshold"] < 0:
+        problems.append("threshold must be >= 0")
+    if s["return_period_1"] <= 1:
+        problems.append("RP1 must be > 1")
+    if s["return_period_2"] <= s["return_period_1"]:
+        problems.append("RP2 must be greater than RP1")
+    if s["loss_1"] <= s["threshold"]:
+        problems.append("loss at RP1 must be greater than the threshold")
+    if s["loss_2"] <= s["loss_1"]:
+        problems.append("loss at RP2 must be greater than the loss at RP1")
+    if s["pml"] < s["loss_2"]:
+        problems.append("PML (Limit) must be at least the loss at RP2")
+    return problems
+
+
+def infeasible_return_periods(s, lob_model):
+    """[(label, return period, smallest feasible return period)] of the scenario return periods that the
+    LoB frequency model (thinned by its miss factor) cannot reach."""
+    rp_min = minimum_return_period(lob_model)
+    return [(label, s[key], rp_min) for key, label in (("return_period_1", "RP1"), ("return_period_2", "RP2"))
+            if s.get(key) is not None and s[key] <= rp_min]
+
+
 def check_scenarios(raw, log):
     for lob, s in sorted((raw.scenarios or {}).items()):
         if any(value is None for value in s.values()):
             continue
-        problems = []
-        if s["threshold"] < 0:
-            problems.append("threshold must be >= 0")
-        if s["return_period_1"] <= 1:
-            problems.append("RP1 must be > 1")
-        if s["return_period_2"] <= s["return_period_1"]:
-            problems.append("RP2 must be greater than RP1")
-        if s["loss_1"] <= s["threshold"]:
-            problems.append("loss at RP1 must be greater than the threshold")
-        if s["loss_2"] <= s["loss_1"]:
-            problems.append("loss at RP2 must be greater than the loss at RP1")
-        if s["pml"] < s["loss_2"]:
-            problems.append("PML (Limit) must be at least the loss at RP2")
+        problems = scenario_value_problems(s)
         for problem in problems:
             log.error("CHK-SCENARIO-VALUES", problem, SCENARIOS_FILE, lob)
         if not problems and s["pml"] == s["loss_2"]:
@@ -165,21 +185,16 @@ def check_feasibility(raw, log):
         if miss_factor is None or not 0.0 <= miss_factor < 1.0:
             continue
         lob_model = thin(peril_model, miss_factor)
-        rp_min = minimum_return_period(lob_model)
-        for key, label in (("return_period_1", "RP1"), ("return_period_2", "RP2")):
-            rp = s.get(key)
-            if rp is None:
-                continue
-            if rp <= rp_min:
-                log.error(
-                    "CHK-FEASIBILITY",
-                    f"{label} = {rp:g} is impossible: the LoB is hit {lob_model.mean:.4g} times a year on average "
-                    f"(frequency {mean:g} x (1 - miss factor {miss_factor:g})), so even the smallest loss has a "
-                    f"return period of at least {rp_min:.1f} years",
-                    SCENARIOS_FILE,
-                    lob,
-                    hint=f"use {label} > {rp_min:.1f}, or increase the frequency, or decrease the miss factor",
-                )
+        for label, rp, rp_min in infeasible_return_periods(s, lob_model):
+            log.error(
+                "CHK-FEASIBILITY",
+                f"{label} = {rp:g} is impossible: the LoB is hit {lob_model.mean:.4g} times a year on average "
+                f"(frequency {mean:g} x (1 - miss factor {miss_factor:g})), so even the smallest loss has a "
+                f"return period of at least {rp_min:.1f} years",
+                SCENARIOS_FILE,
+                lob,
+                hint=f"use {label} > {rp_min:.1f}, or increase the frequency, or decrease the miss factor",
+            )
 
 
 def check_laws(raw, log):
@@ -231,8 +246,9 @@ def check_parameters(raw, log):
         log.error("CHK-EVENT-IDS", f"last event ID ({last}) must be greater than the first ({first})", file)
     aoc = raw.legacy_values.get("AoC_bool")
     if isinstance(aoc, str) and aoc.strip().lower() == "yes":
-        log.warning("CHK-LEGACY-AOC", "AoC_bool = Yes is ignored: the year-on-year analysis is not available yet",
-                    "user_choice_parameters.xlsx")
+        log.warning("CHK-LEGACY-AOC", "AoC_bool = Yes is not used: the year-on-year analysis is run when the cell "
+                    "'Previous year input folder' of the Run sheet of parameters.xlsx is filled",
+                    "user_choice_parameters.xlsx", hint="fill this cell with the input folder of the previous year")
 
 
 def check_peril(raw, log):

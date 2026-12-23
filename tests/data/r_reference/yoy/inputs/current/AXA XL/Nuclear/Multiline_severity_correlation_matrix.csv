@@ -1,0 +1,4 @@
+,Nuclear_Business_Interruption_Corporate,Nuclear_Business_Interruption_Large_Risks,Nuclear_Transport_Large_Risks
+Nuclear_Business_Interruption_Corporate,1,0.26,0.42
+Nuclear_Business_Interruption_Large_Risks,0.26,1,0.38
+Nuclear_Transport_Large_Risks,0.42,0.38,1

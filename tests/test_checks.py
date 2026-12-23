@@ -6,9 +6,8 @@ import unittest
 from pathlib import Path
 
 from multiline.checks import check_run_inputs
-from multiline.inputs import load_peril, load_perils, read_parameters, read_run_settings
+from multiline.inputs import find_peril_dirs, load_folder, load_peril, read_run_settings
 from multiline.issues import IssueLog
-from multiline.pipeline import find_peril_dirs
 from multiline.workbooks import PERILS_FIRST_ROW, build_parameters_workbook
 from tests.builders import (
     BASE_CUSTOM, BASE_LOBS, BASE_PARAMETERS, default_correlation, modified_lobs, write_peril, write_run_settings,
@@ -421,15 +420,16 @@ class ChecksTest(TraceableTestCase):
         self.expect(log, "CHK-EVENT-IDS", text="too small")
 
     def test_legacy_aoc_request(self):
-        """[CHK-021] A legacy AoC request is reported as ignored
+        """[CHK-021] A legacy AoC request is reported as not used
 
-        Purpose: the year-on-year analysis replaces the R AoC in a later phase; users asking for
-            it must be told it was not run.
-        Source: legacy user_choice variable AoC_bool; migration decision (YoY in phase 2).
-        Expected: CHK-LEGACY-AOC warning, no error.
+        Purpose: the year-on-year analysis replaces the R AoC and is asked for in parameters.xlsx;
+            users asking for the AoC in user_choice must be told where to ask for it.
+        Source: legacy user_choice variable AoC_bool; docs/yoy.md (previous year folder in the
+            Run sheet).
+        Expected: CHK-LEGACY-AOC warning naming the cell 'Previous year input folder', no error.
         """
         _, log = self.issues(legacy=True, legacy_extra={"AoC_bool": "Yes"})
-        self.expect(log, "CHK-LEGACY-AOC", severity="WARNING")
+        self.expect(log, "CHK-LEGACY-AOC", severity="WARNING", text="Previous year input folder")
         self.check_equal("errors", log.errors, [])
 
     def test_catfile_names_must_differ(self):
@@ -502,9 +502,7 @@ class ChecksTest(TraceableTestCase):
             {**row, "folder": "Empty"},            # + 4: folder without CSV
         ])
         run_log = IssueLog()
-        workbook = read_parameters(inputs, run_log)
-        settings = read_run_settings(inputs, run_log, workbook)
-        perils = load_perils(inputs, find_peril_dirs(inputs), settings, workbook, run_log)
+        workbook, settings, perils = load_folder(inputs, run_log)
         first = PERILS_FIRST_ROW
         self.expect(run_log, "CHK-PERIL-ROW", text="without a peril folder", location=f"row {first + 1}")
         self.expect(run_log, "CHK-PERIL-ROW", text=f"already listed in row {first}", location=f"row {first + 2}")

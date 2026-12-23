@@ -106,7 +106,11 @@ RUN_SETTING_SPECS = (
                   "Also write the catfile of all simulated years (large file).",
                   choices=dict(zip(YES_NO, YES_NO)), default="No"),
     ParameterSpec("previous_year_inputs", "YEAR-ON-YEAR", "Previous year input folder", "path",
-                  "Input folder of the previous year (year-on-year analysis, not available yet).",
+                  "Input folder of the previous year: empty = no year-on-year analysis.",
+                  required=False),
+    ParameterSpec("previous_year_outputs", "YEAR-ON-YEAR", "Previous year output folder", "path",
+                  "Output folder of the previous year run (its catfiles give the published figures). Empty: the "
+                  "run folder when the previous year input folder is its inputs_snapshot.",
                   required=False),
 )
 
@@ -391,3 +395,11 @@ def read_parameters_workbook(path):
         return run_values, perils
     finally:
         workbook.close()
+
+
+def read_parameters_values(path):
+    """(run values, [peril rows]) of parameters.xlsx without its empty cells: what
+    build_parameters_workbook takes to write the file again."""
+    run_values, perils = read_parameters_workbook(path)
+    return ({key: value for key, value in run_values.items() if value is not None},
+            [{key: value for key, value in row.items() if value is not None} for _, row in perils])

@@ -244,8 +244,8 @@ class InputsTest(TraceableTestCase):
         Source: migration decisions of 2026-12-20 (no parameter in main.py; fixed seed not
             editable; outputs always comma / dot); multiline/workbooks.py specs.
         Expected: without parameters.xlsx, defaults (1,000,000 / 50,000 years) and a warning;
-            with the file, the values of its Run sheet, the output folder resolved relative to the input folder, and the
-            year-on-year folder reported as not available yet; no seed and no CSV format in
+            with the file, the values of its Run sheet, the output folder and the previous year
+            folder resolved relative to the input folder, without warning; no seed and no CSV format in
             the settings, a "seed" row added by hand is ignored, the seed stays SIMULATION_SEED.
         """
         log = IssueLog()
@@ -269,7 +269,8 @@ class InputsTest(TraceableTestCase):
         self.check_equal("plots", settings.plots, False)
         self.check_equal("source", settings.source, "parameters.xlsx")
         self.check_equal("no error", log.errors, [])
-        self.check_equal("year-on-year warning", log.codes("WARNING"), {"CHK-RUN-SETTINGS"})
+        self.check_equal("previous year folder", settings.previous_year_inputs, (self.folder / "../inputs_2026").resolve())
+        self.check_equal("no warning", log.warnings, [])
         self.check_true("no seed setting", not hasattr(settings, "seed"))
         self.check_true("no CSV format setting", not hasattr(settings, "csv_format"))
         self.check_equal("fixed seed", SIMULATION_SEED, 20240101)

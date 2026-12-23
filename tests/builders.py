@@ -15,7 +15,7 @@ from multiline.workbooks import (
     PARAMETERS_FILE,
     PERIL_PARAMETER_SPECS,
     build_parameters_workbook,
-    read_parameters_workbook,
+    read_parameters_values,
 )
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -105,9 +105,7 @@ def update_parameters_workbook(inputs_dir, run_values=None, peril_row=None):
     path = Path(inputs_dir) / PARAMETERS_FILE
     run, perils = {}, []
     if path.is_file():
-        stored_run, stored_perils = read_parameters_workbook(path)
-        run = {key: value for key, value in stored_run.items() if value is not None}
-        perils = [{key: value for key, value in row.items() if value is not None} for _, row in stored_perils]
+        run, perils = read_parameters_values(path)
     run.update(run_values or {})
     if peril_row is not None:
         perils = [row for row in perils if row.get(FOLDER_KEY) != peril_row[FOLDER_KEY]] + [peril_row]

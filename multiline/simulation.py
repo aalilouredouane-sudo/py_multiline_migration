@@ -22,6 +22,12 @@ Differences with R, on purpose:
     entity, peril, zone and currency codes): R sets the same seed (the target year) for
     every peril, which makes perils with the same frequency law (e.g. both Poisson,
     whatever their means) dependent in the full-size simulation (BUG-007);
+  * random numbers at fixed addresses (RandomStreams): each one depends only on the seed
+    of the peril and on its address (year; year, rank of the event in the year, LoB name),
+    the number of events of a year is drawn by inversion of the frequency cdf. A change
+    of input only moves what it changes (common random numbers for the year-on-year
+    analysis), and a run gives the same results with or without year-on-year analysis.
+    R draws its numbers one after the other (rpois / rnbinom, rnorm, rbinom);
   * a correlation matrix that is positive semi-definite but singular (other than LoBs
     correlated at 1) is factorised through its eigenvalues; R's chol() stops the run;
   * the simulated loss at a scenario return period is the empirical quantile at that
@@ -32,13 +38,15 @@ Differences with R, on purpose:
     warning tells when it is too small for the scenarios to be checked precisely.
 """
 
+import hashlib
 import math
 import time
 import zlib
 from dataclasses import dataclass, field
 
 import numpy as np
-from scipy.special import ndtr
+from scipy import stats
+from scipy.special import ndtr, ndtri
 
 from multiline.model import SIMULATION_SEED
 from multiline.oep import oep_loss, oep_return_period
@@ -60,11 +68,94 @@ def peril_seed(parameters):
     return np.random.SeedSequence([SIMULATION_SEED, zlib.crc32(key.encode("utf-8"))])
 
 
-def simulate_counts(frequency, years, rng):
-    """Number of events of each simulated year (frequency of the peril)."""
+# Random numbers at fixed addresses (counter-based generator). Each random number is a function of
+# the seed of the peril and of its address: (stream, year), or (stream, year, rank of the event in the
+# year, LoB). It does not depend on how many other numbers were drawn before it: a year keeps its
+# random numbers whatever happens in the other years, an event keeps its numbers when another event is
+# added to its year, a LoB keeps its numbers when another LoB is added or removed. This makes the steps
+# of a year-on-year analysis use common random numbers, so that the change between two steps is the
+# effect of the input that changed, not Monte Carlo noise; and a run with or without year-on-year
+# analysis gives the same results.
+#
+# The address is mixed into 64 bits by the SplitMix64 finaliser (a bijection of the 64-bit integers with
+# full avalanche, the output function of the SplitMix64 generator), field by field, and the 53 upper
+# bits give a uniform number in (0, 1), never 0 or 1.
+
+STREAM_COUNTS = 1        # number of events of a year
+STREAM_SEVERITY = 2      # normal variate of an event for a LoB (copula)
+STREAM_MISS = 3          # uniform of an event for a LoB, compared with 1 - miss factor
+_GOLDEN = np.uint64(0x9E3779B97F4A7C15)
+_MIX_1, _MIX_2 = np.uint64(0xBF58476D1CE4E5B9), np.uint64(0x94D049BB133111EB)
+_SHIFTS = (np.uint64(30), np.uint64(27), np.uint64(31), np.uint64(11))
+
+
+def _mix(x):
+    """SplitMix64 finaliser, vectorised (wrap-around 64-bit arithmetic)."""
+    with np.errstate(over="ignore"):
+        x = (x ^ (x >> _SHIFTS[0])) * _MIX_1
+        x = (x ^ (x >> _SHIFTS[1])) * _MIX_2
+        return x ^ (x >> _SHIFTS[2])
+
+
+def _absorb(state, values):
+    """State after adding one field of the address (an integer array)."""
+    with np.errstate(over="ignore"):
+        return _mix(state + (np.asarray(values).astype(np.uint64) + np.uint64(1)) * _GOLDEN)
+
+
+def _to_uniform(state):
+    """Uniform numbers in (0, 1) from the 53 upper bits: (k + 0.5) / 2^53."""
+    return ((state >> _SHIFTS[3]).astype(np.float64) + 0.5) * 2.0 ** -53
+
+
+def lob_key(name):
+    """64-bit key of a LoB name: its random numbers depend on its name, not on its position."""
+    return np.uint64(int.from_bytes(hashlib.blake2b(name.encode("utf-8"), digest_size=8).digest(), "little"))
+
+
+class RandomStreams:
+    """Random numbers of a peril at fixed addresses."""
+
+    def __init__(self, seed):
+        sequence = seed if isinstance(seed, np.random.SeedSequence) else np.random.SeedSequence(seed)
+        self.base = np.uint64(sequence.generate_state(1, np.uint64)[0])
+
+    def year_uniforms(self, stream, years):
+        """One uniform per year (years: array of year numbers)."""
+        return _to_uniform(_absorb(_absorb(self.base, stream), years))
+
+    def event_states(self, stream, years, ranks):
+        """State of each event (year, rank of the event in its year, from 0)."""
+        return _absorb(_absorb(_absorb(self.base, stream), years), ranks)
+
+    @staticmethod
+    def lob_uniforms(event_states, keys):
+        """(events, LoBs) uniforms: one per event and LoB key."""
+        keys = np.asarray(keys, dtype=np.uint64)
+        return _to_uniform(_absorb(event_states[:, None], keys[None, :]))
+
+
+def frequency_cdf(frequency):
+    """cdf of the number of events per year at 0, 1, ..., up to where it reaches 1 - 2^-54."""
     if frequency.distribution == "Poisson":
-        return rng.poisson(frequency.mean, years)
-    return rng.negative_binomial(frequency.r, frequency.p, years)
+        law = stats.poisson(frequency.mean)
+    else:
+        law = stats.nbinom(frequency.r, frequency.p)
+    top = 16
+    while law.sf(top) > 2.0 ** -55:      # beyond every uniform: (k + 0.5) / 2^53 <= 1 - 2^-54
+        top *= 2
+    return law.cdf(np.arange(top + 1))
+
+
+def simulate_counts(frequency, uniforms):
+    """Number of events of each year by inversion of the frequency cdf: N = min{k : F(k) >= u}.
+
+    The count is an increasing function of the uniform: a higher frequency never removes an event from
+    a year, it can only add some (common random numbers between frequencies).
+    """
+    if frequency.mean <= 0:
+        return np.zeros(len(uniforms), dtype=np.int64)
+    return np.searchsorted(frequency_cdf(frequency), uniforms, side="left").astype(np.int64)
 
 
 # ------------------------------------------------------------------------------------ copula
@@ -167,30 +258,55 @@ class SimulationResult:
         return self._annual["aep"], self._annual["oep"]
 
 
-def simulate_peril(peril, calibration, years, seed=None, chunk_events=CHUNK_EVENTS):
-    """Simulate `years` years of events of a calibrated peril (all LoBs have a severity)."""
+def simulate_peril(peril, calibration, years, seed=None, chunk_events=CHUNK_EVENTS, reuse=None):
+    """Simulate `years` years of events of a calibrated peril (all LoBs have a severity).
+
+    Random numbers at fixed addresses (RandomStreams): the result does not depend on chunk_events.
+    reuse = (SimulationResult, LoB names): losses of these LoBs copied from that result instead of
+    recomputed (year-on-year steps that change some LoBs only). The caller guarantees that these LoBs
+    have the same severity, miss factor and PML, and the peril the same frequency, LoBs and correlation;
+    the copy is then identical to a recomputation. Ignored when the events differ.
+    """
     started = time.perf_counter()
-    rng = np.random.default_rng(seed if seed is not None else peril_seed(peril.parameters))
+    streams = RandomStreams(seed if seed is not None else peril_seed(peril.parameters))
     names = peril.lob_names
     lobs = [calibration.lobs[name] for name in names]
     hit_probability = np.array([1.0 - peril.lobs[name].miss_factor for name in names])
     pml = np.array([peril.lobs[name].pml for name in names])
     copula = copula_factor(peril.correlation.loc[names, names].to_numpy())
+    # LoBs correlated at 1 share one variate: the one of the first LoB of their group
+    first = [int(np.flatnonzero(copula.columns == column)[0]) for column in range(copula.factor.shape[1])]
+    severity_keys = [lob_key(names[index]) for index in first]
+    miss_keys = [lob_key(name) for name in names]
 
-    counts = simulate_counts(calibration.frequency, years, rng)
-    event_years = np.repeat(np.arange(1, years + 1, dtype=np.int64), counts)
+    year_numbers = np.arange(1, years + 1, dtype=np.int64)
+    counts = simulate_counts(calibration.frequency, streams.year_uniforms(STREAM_COUNTS, year_numbers))
+    event_years = np.repeat(year_numbers, counts)
+    ranks = np.arange(len(event_years), dtype=np.int64) - np.repeat(np.cumsum(counts) - counts, counts)
     losses = np.zeros((len(event_years), len(names)))
+    copied = set()
+    if reuse is not None:
+        base, kept = reuse
+        if np.array_equal(base.event_years, event_years) and list(base.lob_names) == list(names):
+            copied = {names.index(name) for name in kept}
+            for index in copied:
+                losses[:, index] = base.losses[:, index]
     sums = np.zeros(len(names))
     products = np.zeros((len(names), len(names)))
     for start in range(0, len(event_years), chunk_events):
         stop = min(start + chunk_events, len(event_years))
-        normals = rng.standard_normal((stop - start, copula.factor.shape[1])) @ copula.factor.T
-        normals = normals[:, copula.columns]
-        hits = rng.random((stop - start, len(names))) < hit_probability
+        chunk_years, chunk_ranks = event_years[start:stop], ranks[start:stop]
+        variates = ndtri(streams.lob_uniforms(streams.event_states(STREAM_SEVERITY, chunk_years, chunk_ranks),
+                                              severity_keys))
+        normals = (variates @ copula.factor.T)[:, copula.columns]
+        hits = streams.lob_uniforms(streams.event_states(STREAM_MISS, chunk_years, chunk_ranks),
+                                    miss_keys) < hit_probability
         sums += normals.sum(axis=0)
         products += normals.T @ normals
         levels = ndtr(normals)
         for index, lob in enumerate(lobs):
+            if index in copied:
+                continue
             hit = hits[:, index]
             losses[start:stop, index][hit] = np.minimum(lob.severity.quantile(levels[hit, index]), pml[index])
     return SimulationResult(names, years, event_years, losses, _correlation(sums, products, len(event_years)),

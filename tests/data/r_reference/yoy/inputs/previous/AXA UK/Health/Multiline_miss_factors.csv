@@ -1,0 +1,14 @@
+LoBName,MissFactor
+Health_Travel,0.1
+Health_Personal_Accident_Retail,0.0
+Health_Group_Health_Retail,0.1
+Health_Travel_Retail,0.0
+Health_Life_Rider_Retail,0.1
+Health_Group_Health_SME,0.0
+Health_Workers_Comp_SME,0.25
+Health_Personal_Accident_Corporate,0.1
+Health_Group_Health_Corporate,0.0
+Health_Travel_Corporate,0.25
+Health_Personal_Accident_Large_Risks,0.25
+Health_Travel_Large_Risks,0.25
+Health_Life_Rider_Large_Risks,0.1
