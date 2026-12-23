@@ -19,6 +19,7 @@ from tests.test_yoy import INDICATORS, every_group_changed
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import check_yoy_standalone as standalone  # noqa: E402
+import study_yoy_sensitivity as sensitivity  # noqa: E402
 import generate_previous_year_inputs as generator  # noqa: E402
 
 YEARS = {"simulated_years": 20_000, "catfile_years": 2_000, "plots": "No"}
@@ -124,6 +125,58 @@ class TestStandaloneSteps(TraceableTestCase):
         steps = set(rows.loc[rows["peril"] == "Aviation", "step"])
         self.check_equal("steps checked on the peril of 14 LoBs", steps,
                          {"0b", "1", "2", "3", "4", "5", "6", "7", "8", "9"})
+
+
+class TestSensitivityTool(TraceableTestCase):
+    def test_sensitivity_study(self):
+        """[YOY-030] Sensitivity study: one input scaled, the effect varies as it should
+
+        Purpose: the one-off sensitivity study of the year-on-year analysis
+            (tools/study_yoy_sensitivity.py, grand test of 2026-12-23) must itself be right: the
+            inputs it scales, the effects it reads and the checks it makes.
+        Source: docs/yoy.md section 8; tools/study_yoy_sensitivity.py.
+        Expected: on a peril of 3 fitted LoBs and on a peril of 1 custom LoB (20,000 years): every
+            kind that applies is run at every factor; factor 1: only step 0b computed, no effect;
+            all amounts x factor: every figure of N = N-1 x factor (1e-6); custom table x factor
+            on the custom peril: every figure x factor; PML: the change at step 4 only, the mean
+            does not decrease with the factor; no check of the study in PROBLEM.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_peril(root / "Fitted", lobs=modified_lobs())
+            write_peril(root / "Custom", lobs={}, custom=BASE_CUSTOM, parameters={"peril": "Marine"})
+            write_run_settings(root, YEARS)
+            log = IssueLog()
+            from multiline.inputs import load_perils, read_parameters, read_run_settings
+            from multiline.pipeline import find_peril_dirs
+            workbook = read_parameters(root, log)
+            settings = read_run_settings(root, log, workbook)
+            perils = load_perils(root, find_peril_dirs(root), settings, workbook, log)
+            years = (20_000, 2_000)
+            rows = [row for name in ("Fitted", "Custom") for row in sensitivity.run_peril((name, perils[name][0], years))]
+        effects = pd.DataFrame(rows)
+        ok = effects[effects["status"] == "ok"]
+        fitted = ok[ok["peril"] == "Fitted"]
+        self.check_equal("fitted peril: kinds run", set(fitted["kind"]),
+                         set(sensitivity.KINDS) - {"custom table"})
+        self.check_true("every factor run for the PML", len(fitted[fitted["kind"] == "PML"]) == len(sensitivity.FACTORS))
+        one = ok[ok["factor"] == 1.0]
+        self.check_true("factor 1: only 0b computed, no effect",
+                        (one["steps_computed"] == "0b").all() and (one["steps_with_effect"] == "").all())
+        for name, kind in (("Fitted", "all amounts"), ("Custom", "all amounts"), ("Custom", "custom table")):
+            part = ok[(ok["peril"] == name) & (ok["kind"] == kind)]
+            gaps = [abs(r[f"N {i}"] - r[f"N-1 {i}"] * r["factor"]) / abs(r[f"N-1 {i}"] * r["factor"])
+                    for _, r in part.iterrows() for i in ("mean", "aep_200", "stec")]
+            self.check_true(f"{name}, {kind}: figures x factor", max(gaps) <= sensitivity.SCALE_TOLERANCE,
+                            f"{max(gaps):.1e}")
+        pml = fitted[fitted["kind"] == "PML"].sort_values("factor")
+        self.check_true("PML: step 4 only", set(pml.loc[pml["factor"] != 1.0, "steps_with_effect"]) == {"4"})
+        self.check_true("PML: mean does not decrease", (pml["N mean"].diff().dropna() >= 0).all())
+        rps = {"Fitted": [(lob.scenario.return_period_1, lob.scenario.return_period_2)
+                          for lob in perils["Fitted"][0].lobs.values()], "Custom": []}
+        table = sensitivity.checks(effects, rps)
+        self.check_true("no check in PROBLEM", (table["status"] != "PROBLEM").all(),
+                        "; ".join(table.loc[table["status"] == "PROBLEM", "problems"]))
 
 
 class TestStepOrder(TraceableTestCase):

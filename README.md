@@ -83,6 +83,7 @@ py_multiline_migration/
 │   ├── compare_sample_with_r.py         # R vs Python on every peril of a sample folder: comparisons, coherence checks, STEC reconciliation
 │   ├── generate_previous_year_inputs.py # N-1 folder with known changes from an N folder; --run: both years run, changes found checked
 │   ├── check_yoy_standalone.py   # every year-on-year step against a standalone run of its inputs
+│   ├── study_yoy_sensitivity.py  # one-off study: one input scaled by factors, the year-on-year effect checked (step, monotony, direction)
 │   ├── study_yoy_order.py        # one-off study: year-on-year steps in the tool order and in the reverse order
 │   ├── compare_yoy_with_r.py     # year-on-year analysis against the R AoC (same states, z-scores), Excel report
 │   ├── r_recalculate_report.R    # stands in for opening the N-1 R Result Report in Excel (values of Input_parameters)
@@ -255,6 +256,7 @@ period, the simulated loss, the scenario and the 95 % Monte Carlo band:
 | Output | Content |
 |---|---|
 | `report.html` | report of the run, opens offline in any browser: overview with one card per peril (status, STEC, AEP / OEP 200, small AEP curve; grouped by entity when the run holds several entities), then per peril the key figures and four tabs: Results (AEP / OEP charts of the catfile and the full simulation), Calibration of every LoB, Backtests (targets against the 95 % band), Inputs and, with a previous year, Year-on-year (waterfall N-1 → N of any column and figure, figures of every step, what changed); checks, model limitations and run settings |
+| `reports/<entity>.html` | when the run holds several entities: the same report restricted to the perils of one entity (with the run issues), one file per entity, to read or send without the others |
 | `run.log` | full log of the run |
 | `summary.xlsx` | one row per peril (status, frequency, events, catfile, STEC), STEC of every LoB, every error and warning; with a previous year, sheet YoY (one row per peril: N-1 published STEC, method effect, effect of each step, N STEC) |
 | `input_checks.csv` | every error and warning (peril, code, file, location, message, hint) |

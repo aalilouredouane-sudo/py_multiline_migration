@@ -382,3 +382,56 @@ class TestReportFailures(TraceableTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestEntityReports(TraceableTestCase):
+    def test_one_report_per_entity(self):
+        """[RPT-010] One report per entity next to the run report
+
+        Purpose: a run of several entities gives one report.html for the whole run, heavy with all
+            the perils; each entity also gets a report of its own perils only (request of
+            2026-12-23), to read or send without the others.
+        Source: multiline/pipeline.py (write_entity_reports), README section outputs.
+        Expected: run of 3 perils of 2 entities (AXA France: 2 perils, one with an input error;
+            AXA Germany: 1 peril): report.html has the 3 perils; reports/AXA France.html has the 2
+            French perils only, its title names the entity, it is marked as the report of one
+            entity (the peril names are shown without the entity folder), the run issues are kept;
+            reports/AXA Germany.html has the German peril only; the log gives the folder; a run of
+            one entity writes no reports folder; the peril in error carries its entity (row of
+            parameters.xlsx), in the run report too.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            inputs = Path(tmp) / "inputs"
+            write_peril(inputs / "France_Aviation")
+            write_peril(inputs / "France_Marine", parameters={"peril": "Marine"},
+                        lobs=modified_lobs(Hull={"loss2": 1e6}))
+            write_peril(inputs / "Germany_Aviation", parameters={"entity": "AXA Germany", "zone": "Germany"})
+            write_run_settings(inputs, {"simulated_years": 10_000, "catfile_years": 1_000, "plots": "No"})
+            output = Path(tmp) / "out"
+            _, log = quiet_run(inputs, output)
+            run_data = report_data(output / REPORT_FILE)
+            self.check_equal("run report: every peril", sorted(p["name"] for p in run_data["perils"]),
+                             ["France_Aviation", "France_Marine", "Germany_Aviation"])
+            marine = next(p for p in run_data["perils"] if p["name"] == "France_Marine")
+            self.check_equal("peril in error: entity from parameters.xlsx", marine.get("entity"), "AXA France")
+            files = sorted(path.name for path in (output / pipeline.ENTITY_REPORTS_DIR).iterdir())
+            self.check_equal("one file per entity", files, ["AXA France.html", "AXA Germany.html"])
+            france = report_data(output / pipeline.ENTITY_REPORTS_DIR / "AXA France.html")
+            self.check_equal("AXA France: its perils only", sorted(p["name"] for p in france["perils"]),
+                             ["France_Aviation", "France_Marine"])
+            self.check_true("AXA France: title names the entity", france["title"].endswith("AXA France"))
+            self.check_equal("AXA France: report of one entity (peril names without the entity folder)",
+                             france.get("entity"), "AXA France")
+            self.check_true("run report: not an entity report", "entity" not in run_data)
+            self.check_equal("AXA France: run issues kept", france["run_issues"], run_data["run_issues"])
+            germany = report_data(output / pipeline.ENTITY_REPORTS_DIR / "AXA Germany.html")
+            self.check_equal("AXA Germany: its peril only", [p["name"] for p in germany["perils"]],
+                             ["Germany_Aviation"])
+            self.check_true("log gives the folder", any("Reports by entity" in line for line in log))
+
+            single = Path(tmp) / "single"
+            write_peril(single / "Aviation")
+            write_run_settings(single, {"simulated_years": 10_000, "catfile_years": 1_000, "plots": "No"})
+            quiet_run(single, Path(tmp) / "out_single")
+            self.check_true("one entity: no reports folder",
+                            not (Path(tmp) / "out_single" / pipeline.ENTITY_REPORTS_DIR).exists())

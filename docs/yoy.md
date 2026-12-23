@@ -4,7 +4,7 @@ Status: **design (phase Y0) validated on 2026-12-23; phase Y1 (inputs of the pre
 `multiline/yoy_inputs.py`, tests YOY-001 to YOY-008; phase Y2 (step engine) done: `multiline/yoy.py`,
 tests YOY-009 to YOY-017 and YOY-025; phase Y3 (published figures, step 0a) done: tests YOY-018 to
 YOY-020; phase Y4 (outputs) done: `multiline/yoy_outputs.py`, tests YOY-021 to YOY-024 and
-YOY-026; phase Y5 (validation) done: tests YOY-027 to YOY-029 and PAR-007, section 8**. Replaces the analysis of change
+YOY-026; phase Y5 (validation) done: tests YOY-027 to YOY-030 and PAR-007, section 8**. Replaces the analysis of change
 (AoC) of the R tool. Decisions of 2026-12-20, 2026-12-22 and 2026-12-23 are marked as such;
 the open questions are listed at the end.
 
@@ -277,6 +277,40 @@ relative gap 1.9e-14, the rounding of the catfile file to 15 significant digits
 (`o_py_multiline_migration/yoy_validation/standalone_check_2`). Until step 8 a renamed LoB is
 written under its N-1 name, as it is simulated.
 
+**Sensitivity** (`tools/study_yoy_sensitivity.py`, one-off study, YOY-030 for the tool). For a
+peril, N-1 = the peril as it is and N = one input of every LoB x a factor (0.8 to 1.25): frequency,
+hit probability (1 − miss factor), PML, threshold, loss at RP1, loss at RP2, custom table,
+correlations (off-diagonal), all amounts. Checked: factor 1 gives no effect; the change is at its
+step only; the effect varies monotonically with the factor (a reversal up to 0.2 % of the N-1
+figure is tolerated: noise of the catfile selection); the direction where it is known in advance
+(on the mean and the AEP 200; the STEC, AEP 200 − mean, can move against both: a higher PML far
+above the 200-year loss raises the mean, not the AEP 200, and lowers the STEC); every figure
+x factor when all the amounts are scaled (and the custom tables of a peril of custom LoBs only).
+
+**Grand test of 2026-12-23** (`o_py_multiline_migration/grand_test_yoy`, summary in
+`grand_test_yoy_report.xlsx`), on new generated folders (seed 20261224):
+* R / Python parity without year-on-year on 16 perils (178 LoBs): 9,754 comparisons, 0
+  unexplained, largest |z| 3.80;
+* known changes on 24 perils (302 LoBs, mixed perils, Pareto RT, Cyber, Liability): 55 changes of
+  the 12 kinds found at their step, method effect 0 on every peril;
+* N-1 run with other run settings (500,000 / 20,000 years against 1,000,000 / 50,000): step 0c on
+  every peril, method effect 0, effect of 0c −1.6 % to +1.8 % of the STEC (noise of a 20,000-year
+  catfile);
+* sensitivity, 24 perils x 9 kinds x 7 factors (1,440 analyses, 204 checks of a kind that applies
+  to the peril): 198 OK, 6 warnings, 0 problem. Every warning checked on the full simulation (1,000,000 years): the AEP 200 rises then
+  falls with the frequency, and with the loss at RP1 when RP2 is below 200 years (the severity is
+  recalibrated so that the scenarios hold; the fitted curve turns around the other scenario point):
+  real and smooth; jitter of 0.3 % with the correlations (Cholesky factor, docs/limitations.md).
+  A custom LoB of a mixed peril moved by +1.1 % on the catfile for a hit probability x 0.95, -4.9 %
+  on the full simulation as expected: the catfile years are selected on the total, the figures of
+  one LoB carry that noise (docs/limitations.md);
+* every computed step of the 24 perils (73) rerun as a standalone run: 4,549 figures equal
+  (largest relative gap 1.7e-14);
+* run times (24 perils, 1,000,000 years, all processors): N 19.9 s without plots, 27.8 s with
+  plots, N with year-on-year 29.4 s (one peril at a time: 55.2 s and 70.0 s); a step takes 0.2 to
+  0.8 s per peril, step 9 nothing (the N run); R about 11 times slower than Python (721 s against
+  74 s on the 16 perils of the parity).
+
 **Order of the steps** (`tools/study_yoy_order.py`, one-off study, YOY-028 for the engine). Steps
 2 to 8 run in the reverse order (8 down to 2) on the same inputs and random numbers, on the
 generated sample folder (19 perils, 1,000,000 years; `order_study_20261223_104024.xlsx`):
@@ -340,6 +374,7 @@ Python runs its steps on the same inputs; 200,000 simulated years and 50,000 cat
 | YOY-026 | Performance: YoY time compared with the N run (measured, reported) |
 | YOY-027 | N-1 folder with known changes: the analysis finds them, and only them |
 | YOY-029 | Each step equal to a standalone run of its inputs |
+| YOY-030 | Sensitivity study tool: factor 1 no effect, figures x factor, change at its step, expected directions |
 | YOY-028 | Order of the steps (one-off study): same total, effects moved only by interactions |
 | PAR-007 | Against the R AoC: N-1 (R N-1 run), N, same intermediate states and change N − N-1 within Monte Carlo noise (7 perils) |
 

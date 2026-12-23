@@ -19,7 +19,8 @@ from pathlib import Path
 from multiline import __version__
 from multiline.calibration import calibrate_peril, describe_lob
 from multiline.checks import catfile_name as checks_catfile_name, peril_status
-from multiline.inputs import LEGACY_USER_CHOICE, MISS_FACTORS_FILE, load_perils, read_parameters, read_run_settings
+from multiline.inputs import (LEGACY_USER_CHOICE, MISS_FACTORS_FILE, load_perils, read_parameters, read_run_settings,
+                              folder_key, safe_folder_name)
 from multiline.issues import IssueLog
 from multiline.model import SIMULATION_SEED
 from multiline.downsizing import CatfileError, build_catfile
@@ -36,6 +37,7 @@ from multiline.yoy_outputs import YOY_DIR, write_yoy
 
 CHECKS_FILE = "input_checks.csv"
 REPORT_FILE = "report.html"
+ENTITY_REPORTS_DIR = "reports"           # one report.html per entity (runs of several entities)
 EXCEL_REPORT_FILE = "result_report.xlsx"
 WINDOWS_MAX_PATH = 259     # longest file path Windows accepts by default (260 with the terminating null)
 
@@ -415,10 +417,11 @@ def _replay(name, result, perils, logger):
 
 
 def write_reports(output_dir, settings, inputs_dir, run_log, perils, calibrations, details, logger,
-                  previous_year=None):
+                  previous_year=None, workbook=None):
     """result_report.xlsx of every downsized peril and report.html of the run. A report that
     cannot be written is logged as an error; it never stops the run. Return True if report.html
-    was written. previous_year (PreviousYearInputs): adds the year-on-year results (YoY sheet and tab)."""
+    was written. previous_year (PreviousYearInputs): adds the year-on-year results (YoY sheet and tab).
+    workbook (ParametersWorkbook): gives the entity of a peril whose inputs could not be read."""
     reports = []
     for name, (peril, log) in perils.items():
         try:
@@ -429,6 +432,7 @@ def write_reports(output_dir, settings, inputs_dir, run_log, perils, calibration
         except Exception as error:  # noqa: BLE001 - a report problem must not stop the run
             logger.error(f"{name}: report content could not be built: {error!r}")
             report = {"name": name, "status": "ERROR", "issues": []}
+        report["entity"] = peril_entity(name, peril, workbook)
         reports.append(report)
         if "key" in report:
             try:
@@ -436,12 +440,48 @@ def write_reports(output_dir, settings, inputs_dir, run_log, perils, calibration
             except Exception as error:  # noqa: BLE001
                 logger.error(f"{name}: {EXCEL_REPORT_FILE} could not be written: {error!r}")
     try:
-        write_html_report(output_dir / REPORT_FILE, build_run_report(settings, inputs_dir, output_dir, run_log,
-                                                                     reports, previous_year=previous_year))
+        run_report = build_run_report(settings, inputs_dir, output_dir, run_log, reports, previous_year=previous_year)
+        write_html_report(output_dir / REPORT_FILE, run_report)
     except Exception as error:  # noqa: BLE001
         logger.error(f"{REPORT_FILE} could not be written: {error!r}")
         return False
+    write_entity_reports(output_dir, run_report, logger)
     return True
+
+
+def peril_entity(name, peril, workbook):
+    """Entity of a peril: from its inputs, else from its row of parameters.xlsx (inputs in error); None if unknown."""
+    if peril is not None:
+        return peril.parameters.entity
+    row = workbook.peril_rows.get(folder_key(name)) if workbook is not None and workbook.found else None
+    entity = row[1].get("entity") if row else None
+    return str(entity).strip() or None if entity is not None else None
+
+
+def entity_of(report):
+    return report.get("entity") or (report.get("inputs") or {}).get("entity")
+
+
+def write_entity_reports(output_dir, run_report, logger):
+    """reports/<entity>.html: the run report restricted to the perils of one entity (with the run
+    issues), when the run has perils of several entities; each entity gets a lighter file of its own.
+    A peril whose entity is unknown (inputs not read) is in the run report only. Returns the paths."""
+    entities = sorted({entity_of(report) for report in run_report["perils"]} - {None})
+    if len(entities) < 2:
+        return []
+    paths = []
+    for entity in entities:
+        stem = safe_folder_name(entity, "entity")
+        while (output_dir / ENTITY_REPORTS_DIR / f"{stem}.html") in paths:   # two names giving one file name
+            stem += "_"
+        path = output_dir / ENTITY_REPORTS_DIR / f"{stem}.html"
+        try:
+            write_html_report(path, {**run_report, "title": f"{run_report['title']} - {entity}", "entity": entity,
+                                     "perils": [r for r in run_report["perils"] if entity_of(r) == entity]})
+            paths.append(path)
+        except Exception as error:  # noqa: BLE001 - a report problem must not stop the run
+            logger.error(f"{ENTITY_REPORTS_DIR}/{path.name} could not be written: {error!r}")
+    return paths
 
 
 UNEXPECTED_ERROR_EXIT_CODE = 2
@@ -567,7 +607,7 @@ def _run(inputs_dir, output_dir, workers=None):
     except OSError as error:
         logger.error(f"summary.xlsx could not be written: {error}")
     report_written = write_reports(output_dir, settings, inputs_dir, run_log, perils, calibrations, details, logger,
-                                   previous_year)
+                                   previous_year, workbook)
 
     valid = [name for name, (peril, log) in perils.items() if peril_status(peril, log) != "ERROR"]
     failed = [name for name in perils if name not in valid]
@@ -577,6 +617,8 @@ def _run(inputs_dir, output_dir, workers=None):
         logger.info(f"  {name:<30} {peril_status(peril, log)}")
     if report_written:
         logger.info(f"Run report: {output_dir / REPORT_FILE}")
+        if (output_dir / ENTITY_REPORTS_DIR).is_dir():
+            logger.info(f"Reports by entity: {output_dir / ENTITY_REPORTS_DIR}")
     logger.info(f"Run summary: {output_dir / SUMMARY_FILE}")
     logger.info(f"Errors and warnings: {output_dir / CHECKS_FILE}")
     if failed:

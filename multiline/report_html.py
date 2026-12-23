@@ -559,7 +559,7 @@ const ENTITY_UNKNOWN = "Inputs not read";
 const GROUPS = (() => {
   const groups = new Map();
   R.perils.forEach((p, i) => {
-    const entity = (p.inputs && p.inputs.entity) || ENTITY_UNKNOWN;
+    const entity = p.entity || (p.inputs && p.inputs.entity) || ENTITY_UNKNOWN;
     if (!groups.has(entity)) groups.set(entity, []);
     groups.get(entity).push(i);
   });
@@ -568,8 +568,8 @@ const GROUPS = (() => {
 })();
 const GROUPED = GROUPS.filter(([entity]) => entity !== ENTITY_UNKNOWN).length > 1;
 function shortName(p) {
-  const entity = p.inputs && p.inputs.entity;
-  if (!GROUPED || !entity) return p.name;
+  const entity = p.entity || (p.inputs && p.inputs.entity);
+  if (!(GROUPED || R.entity) || !entity) return p.name;   // R.entity: report of one entity (reports/<entity>.html)
   const prefix = entity.toLowerCase() + "/";
   return p.name.toLowerCase().startsWith(prefix) && p.name.length > prefix.length ? p.name.slice(prefix.length) : p.name;
 }

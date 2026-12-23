@@ -338,7 +338,7 @@ PHASES = [
         "python": ["multiline/report.py", "multiline/report_html.py", "multiline/report_excel.py",
                    "multiline/outputs.py (PerilFigures, compute_figures)",
                    "multiline/pipeline.py (write_reports)"],
-        "tests": _ids("RPT", range(1, 10)),
+        "tests": _ids("RPT", range(1, 11)),
         "r_coverage": [
             ("4-create_output.R", "copy of the template P_XXX_S6_M_ManMade_Result_report_.xlsx, renamed "
                                   "P_Ren<year>_<peril>_<entity>_S6_M_ManMade_Result_Report.xlsx",
@@ -418,7 +418,7 @@ PHASES = [
             "yoy/yoy_changes.csv per peril, sheet YoY of result_report.xlsx (waterfall of the total STEC), tab "
             "Year-on-year of report.html, sheet YoY of summary.xlsx; a run without previous year unchanged. Y5: "
             "validation: N-1 folders with known changes (tools/generate_previous_year_inputs.py), the analysis finds "
-            "them and only them; every step equal to a standalone run of its inputs (tools/check_yoy_standalone.py); one-off study of the order of the steps (tools/study_yoy_order.py); comparison "
+            "them and only them; every step equal to a standalone run of its inputs (tools/check_yoy_standalone.py); sensitivity of the effects to one input scaled (tools/study_yoy_sensitivity.py); one-off study of the order of the steps (tools/study_yoy_order.py); comparison "
             "with the R AoC (tools/compare_yoy_with_r.py)."
         ),
         "python": ["multiline/yoy_inputs.py", "multiline/yoy.py",
@@ -428,8 +428,8 @@ PHASES = [
                    "multiline/report_excel.py (sheet YoY)", "multiline/report_html.py (tab Year-on-year)",
                    "multiline/outputs.py (write_summary, sheet YoY)",
                    "tools/generate_previous_year_inputs.py", "tools/study_yoy_order.py", "tools/compare_yoy_with_r.py",
-                   "tools/check_yoy_standalone.py"],
-        "tests": _ids("YOY", list(range(1, 30))) + ["PAR-007"],
+                   "tools/check_yoy_standalone.py", "tools/study_yoy_sensitivity.py"],
+        "tests": _ids("YOY", list(range(1, 31))) + ["PAR-007"],
         "r_coverage": [
             ("1-datatreatment.R", "lines 16-60 and 155-330: copy and reading of the N-1 inputs of the AoC (AoC step folders)",
              "yoy_inputs.load_previous_year", "Replaced",
