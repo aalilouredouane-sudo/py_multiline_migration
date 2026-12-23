@@ -30,6 +30,7 @@ from multiline.report_excel import write_excel_report
 from multiline.report_html import write_html_report
 from multiline.simulation import TOTAL, check_backtest, describe_backtest, scenario_backtest, simulate_peril
 from multiline.logs import close_logging, get_logger, setup_logging
+from multiline.yoy import YoyError, run_yoy
 from multiline.yoy_inputs import PREVIOUS_YEAR, load_previous_year
 
 SNAPSHOT_DIR = "inputs_snapshot"
@@ -188,10 +189,12 @@ def log_issues(logger, title, log):
         logger.warning(f"  {title}: {issue.describe()}")
 
 
-def simulate_and_write(name, peril, calibration, settings, output_dir, log, logger):
-    """Simulate a calibrated peril, backtest it, downsize it and write its outputs.
+def simulate_and_write(name, peril, calibration, settings, output_dir, log, logger, previous=None):
+    """Simulate a calibrated peril, backtest it, downsize it and write its outputs; then, when
+    previous (PreviousYearPeril) is given, run its year-on-year steps.
 
-    Returns the figures of the run summary; problems go to log (the peril is then in error).
+    Returns the figures of the run summary; problems go to log (the peril is then in error); the
+    year-on-year results and problems go to details["yoy"] and details["yoy_log"], never to log.
     """
     result = simulate_peril(peril, calibration, settings.simulated_years)
     logger.info(f"- {name}: {result.events:,} events in {result.seconds:.1f} s "
@@ -228,12 +231,68 @@ def simulate_and_write(name, peril, calibration, settings, output_dir, log, logg
                 f"{parameters.first_event_id:,} to {parameters.first_event_id + max(catfile.events, 1) - 1:,}; "
                 f"STEC {stec_value:,.0f} (AEP 200 {aep_200:,.0f} - mean {mean:,.0f})")
     logger.info(f"    outputs: {folder}")
+    if previous is not None:
+        del result      # memory: only the N catfile is needed (step 9)
+        details["yoy"], details["yoy_log"] = year_on_year(name, previous, peril, settings, catfile, logger)
     return details
+
+
+def year_on_year(name, previous, peril, settings, catfile, logger):
+    """Year-on-year steps of one peril, after its N run: (YoyResult or None, IssueLog)."""
+    yoy_log = IssueLog()
+    try:
+        yoy = run_yoy(previous, peril, (previous.simulated_years, previous.catfile_years),
+                      (settings.simulated_years, settings.catfile_years), catfile, yoy_log)
+    except YoyError as error:
+        yoy_log.error("YOY-STEPS", f"no year-on-year analysis: {error}")
+        yoy = None
+    except Exception as error:  # noqa: BLE001 - the year-on-year analysis never stops the N run
+        logger.debug("Unexpected error in the year-on-year analysis", exc_info=True)
+        yoy_log.error("YOY-STEPS", f"no year-on-year analysis: unexpected error ({type(error).__name__}: {error})",
+                      hint="please send run.log to the model owner")
+        yoy = None
+    if yoy is not None:
+        computed = [step.step.id for step in yoy.steps if step.computed]
+        logger.info(f"    year-on-year (previous year {previous.name}): {len(computed)} step(s) computed "
+                    f"({', '.join(computed)}) in {yoy.seconds:.1f} s; total STEC:")
+        before = None
+        for step in yoy.steps:
+            value = step.value(TOTAL, "stec")
+            effect = "" if before is None else f" ({value - before:+,.0f})"
+            what = "; ".join(describe_change(change) for change in step.changes[:3])
+            if len(step.changes) > 3:
+                what += f"; +{len(step.changes) - 3} more"
+            logger.info(f"      {step.step.id:<3}{step.step.name:<16}{value:>18,.0f}{effect}" + (f"  {what}" if what else ""))
+            before = value
+    for issue in yoy_log.errors:
+        logger.error(f"  {name}: year-on-year: {issue.describe()}")
+    for issue in yoy_log.warnings:
+        logger.warning(f"  {name}: year-on-year: {issue.describe()}")
+    return yoy, yoy_log
+
+
+def describe_change(change):
+    """Short text of a Change for the run log."""
+    where = f"{change.lob} " if change.lob else ""
+    if change.note.startswith("deferred to"):
+        return f"{where}{change.item} {change.note}"
+    if change.item in ("LoB removed", "LoB added"):
+        return f"{change.item}: {change.lob}"
+
+    def text(value):
+        if isinstance(value, float):
+            return f"{value:,.0f}" if abs(value) >= 1000 else f"{value:g}"
+        if isinstance(value, tuple):
+            return "/".join(text(v) for v in value)
+        return str(value)
+    note = f" ({change.note})" if change.note else ""
+    return f"{where}{change.item} {text(change.previous)} -> {text(change.current)}{note}"
 
 
 # ------------------------------------------------------------------------------------ perils in parallel
 
 BYTES_PER_VALUE = 8
+YOY_MEMORY_FACTOR = 1.5      # peak memory of a peril with year-on-year analysis / without
 MEMORY_SHARE = 0.5           # share of the physical memory the parallel perils may use together
 
 
@@ -250,7 +309,7 @@ class _RecordList(logging.Handler):
 
 def _peril_job(job):
     """Simulate and write one peril (in a worker process): (details, issues, log messages)."""
-    name, peril, calibration, settings, output_dir = job
+    name, peril, calibration, settings, output_dir, previous = job
     logger = logging.getLogger(f"multiline.worker.{os.getpid()}")
     logger.handlers.clear()
     logger.propagate = False
@@ -258,7 +317,7 @@ def _peril_job(job):
     records = _RecordList()
     logger.addHandler(records)
     peril_log = IssueLog()
-    details = simulate_and_write(name, peril, calibration, settings, output_dir, peril_log, logger)
+    details = simulate_and_write(name, peril, calibration, settings, output_dir, peril_log, logger, previous)
     return details, peril_log, records.records
 
 
@@ -284,25 +343,29 @@ def physical_memory():
         return None
 
 
-def peril_memory(peril, settings):
-    """Rough peak memory of one peril run: event losses (a few copies) and annual AEP / OEP samples."""
+def peril_memory(peril, settings, yoy=False):
+    """Rough peak memory of one peril run: event losses (a few copies) and annual AEP / OEP samples;
+    x 1.5 with a year-on-year analysis (the simulation of the previous step is kept while a step is
+    simulated: +50 % measured on the sample folder, 2026-12-23)."""
     columns = len(peril.lobs) + 1
     events = settings.simulated_years * max(peril.parameters.frequency_mean, 0.0)
-    return BYTES_PER_VALUE * (4 * events * columns + 6 * settings.simulated_years * columns)
+    return (YOY_MEMORY_FACTOR if yoy else 1) * BYTES_PER_VALUE * (4 * events * columns
+                                                                  + 6 * settings.simulated_years * columns)
 
 
-def worker_count(names, perils, settings, memory=None, cpus=None):
+def worker_count(names, perils, settings, memory=None, cpus=None, previous=None):
     """Number of perils simulated at once: one per processor (one processor left free), bounded by memory."""
     cpus = cpus if cpus is not None else (os.cpu_count() or 1)
     memory = memory if memory is not None else physical_memory()
     if len(names) < 2 or cpus < 2:
         return 1
-    largest = max(peril_memory(perils[name][0], settings) for name in names)
+    previous = previous or {}
+    largest = max(peril_memory(perils[name][0], settings, name in previous) for name in names)
     by_memory = int(MEMORY_SHARE * memory // largest) if memory else 2
     return max(1, min(cpus - 1, len(names), by_memory))
 
 
-def simulate_perils(names, perils, calibrations, settings, output_dir, logger, workers=None):
+def simulate_perils(names, perils, calibrations, settings, output_dir, logger, workers=None, previous=None):
     """simulate_and_write for every peril, several at once in worker processes.
 
     The log messages of each peril are replayed in the run log in the order of the perils, so that run.log
@@ -310,15 +373,16 @@ def simulate_perils(names, perils, calibrations, settings, output_dir, logger, w
     peril has its own random numbers). If the worker processes fail (e.g. out of memory), the perils not
     done yet are simulated one at a time.
     """
-    workers = workers if workers is not None else worker_count(names, perils, settings)
+    previous = previous or {}
+    workers = workers if workers is not None else worker_count(names, perils, settings, previous=previous)
     results = {}
     if workers > 1:
         logger.info(f"  {workers} perils at a time ({os.cpu_count()} processors)")
-        order = sorted(names, key=lambda name: -peril_memory(perils[name][0], settings))   # largest first
+        order = sorted(names, key=lambda name: -peril_memory(perils[name][0], settings, name in previous))
         try:
             with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn")) as pool:
                 futures = {name: pool.submit(_peril_job, (name, perils[name][0], calibrations[name], settings,
-                                                          output_dir)) for name in order}
+                                                          output_dir, previous.get(name))) for name in order}
                 for name in names:
                     results[name] = futures[name].result()
                     _replay(name, results[name], perils, logger)
@@ -327,7 +391,8 @@ def simulate_perils(names, perils, calibrations, settings, output_dir, logger, w
                            "simulated one at a time")
     for name in names:
         if name not in results:
-            results[name] = _peril_job((name, perils[name][0], calibrations[name], settings, output_dir))
+            results[name] = _peril_job((name, perils[name][0], calibrations[name], settings, output_dir,
+                                        previous.get(name)))
             _replay(name, results[name], perils, logger)
     return {name: results[name][0] for name in names}
 
@@ -475,7 +540,15 @@ def _run(inputs_dir, output_dir, workers=None):
         logger.info(f"Simulating {settings.simulated_years:,} years and downsizing to {settings.catfile_years:,} "
                     f"catfile years for {len(ready)} peril(s)")
     if ready:
-        details.update(simulate_perils(ready, perils, calibrations, settings, output_dir, logger, workers))
+        details.update(simulate_perils(ready, perils, calibrations, settings, output_dir, logger, workers,
+                                       previous_year.perils if previous_year else None))
+    if previous_year is not None:
+        for name, matched in previous_year.perils.items():
+            if "yoy_log" in details.get(name, {}):
+                previous_year.logs[name].extend(details[name]["yoy_log"])
+            else:
+                previous_year.logs[name].error("YOY-STEPS", "no year-on-year analysis: the peril of N could not be "
+                                               "simulated or written (see its errors)")
     write_issues(output_dir / CHECKS_FILE, run_log, perils, previous_year)
     try:
         write_summary(output_dir / SUMMARY_FILE, run_log, perils, details)

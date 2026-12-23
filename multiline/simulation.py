@@ -258,10 +258,14 @@ class SimulationResult:
         return self._annual["aep"], self._annual["oep"]
 
 
-def simulate_peril(peril, calibration, years, seed=None, chunk_events=CHUNK_EVENTS):
+def simulate_peril(peril, calibration, years, seed=None, chunk_events=CHUNK_EVENTS, reuse=None):
     """Simulate `years` years of events of a calibrated peril (all LoBs have a severity).
 
     Random numbers at fixed addresses (RandomStreams): the result does not depend on chunk_events.
+    reuse = (SimulationResult, LoB names): losses of these LoBs copied from that result instead of
+    recomputed (year-on-year steps that change some LoBs only). The caller guarantees that these LoBs
+    have the same severity, miss factor and PML, and the peril the same frequency, LoBs and correlation;
+    the copy is then identical to a recomputation. Ignored when the events differ.
     """
     started = time.perf_counter()
     streams = RandomStreams(seed if seed is not None else peril_seed(peril.parameters))
@@ -280,6 +284,13 @@ def simulate_peril(peril, calibration, years, seed=None, chunk_events=CHUNK_EVEN
     event_years = np.repeat(year_numbers, counts)
     ranks = np.arange(len(event_years), dtype=np.int64) - np.repeat(np.cumsum(counts) - counts, counts)
     losses = np.zeros((len(event_years), len(names)))
+    copied = set()
+    if reuse is not None:
+        base, kept = reuse
+        if np.array_equal(base.event_years, event_years) and list(base.lob_names) == list(names):
+            copied = {names.index(name) for name in kept}
+            for index in copied:
+                losses[:, index] = base.losses[:, index]
     sums = np.zeros(len(names))
     products = np.zeros((len(names), len(names)))
     for start in range(0, len(event_years), chunk_events):
@@ -294,6 +305,8 @@ def simulate_peril(peril, calibration, years, seed=None, chunk_events=CHUNK_EVEN
         products += normals.T @ normals
         levels = ndtr(normals)
         for index, lob in enumerate(lobs):
+            if index in copied:
+                continue
             hit = hits[:, index]
             losses[start:stop, index][hit] = np.minimum(lob.severity.quantile(levels[hit, index]), pml[index])
     return SimulationResult(names, years, event_years, losses, _correlation(sums, products, len(event_years)),

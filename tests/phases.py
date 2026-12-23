@@ -409,15 +409,26 @@ PHASES = [
             "year (current format, an R folder converted once, cell 'Previous year input folder' of the Run "
             "sheet), perils matched "
             "by entity and peril, renamed LoBs through LoB_mapping_previous_year.csv (no split or merge), amounts "
-            "converted to the unit of N, same currency required; the N run unaffected."
+            "converted to the unit of N, same currency required; the N run unaffected. Y2: step engine (steps 0b "
+            "to 9, one group of inputs switched per step, common random numbers, invalid mixes deferred to the next "
+            "step, unchanged steps not computed, calibration cache, only the changed LoBs resimulated, step 9 = the "
+            "N run, run in the worker of the peril after its N outputs)."
         ),
-        "python": ["multiline/yoy_inputs.py", "multiline/pipeline.py (read_previous_year, nested_previous_year)"],
-        "tests": _ids("YOY", range(1, 9)),
+        "python": ["multiline/yoy_inputs.py", "multiline/yoy.py",
+                   "multiline/pipeline.py (read_previous_year, nested_previous_year, year_on_year)",
+                   "multiline/simulation.py (simulate_peril reuse)", "multiline/checks.py (scenario_value_problems)"],
+        "tests": _ids("YOY", list(range(1, 18)) + [25]),
         "r_coverage": [
             ("1-datatreatment.R", "lines 16-60 and 155-330: copy and reading of the N-1 inputs of the AoC (AoC step folders)",
              "yoy_inputs.load_previous_year", "Replaced",
              "folder given in parameters.xlsx, current or legacy format, perils matched by entity and peril, "
              "renamed LoBs, unit conversion, currency check", "YOY-001..YOY-008"),
+            ("0-fit_scenarios.R, 0-fit_custom.R, 0-random_loss_generator.R, 0-create_output.R",
+             "AoC steps 0 to 7: N-1 inputs switched step by step, each step refitted, resimulated (own seed) and "
+             "written as a full set of outputs", "yoy.run_yoy", "Replaced",
+             "one step engine; frequency before severity; common random numbers of the N peril; invalid mixes "
+             "deferred; unchanged steps not computed; no outputs per step (figures in memory)",
+             "YOY-009..YOY-017, YOY-025"),
         ],
         "bugs": [],
     },

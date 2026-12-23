@@ -45,6 +45,7 @@ py_multiline_migration/
 │   ├── issues.py            # collection of input problems
 │   ├── legacy.py            # conversion of legacy (R) input folders
 │   ├── yoy_inputs.py        # year-on-year analysis: inputs of the previous year (docs/yoy.md)
+│   ├── yoy.py               # year-on-year analysis: step engine (steps 0b to 9)
 │   └── logs.py              # console + run.log logging
 ├── tests/                   # traceable tests (see docs/testing.md)
 │   ├── evidence.py          # documented test case recording numerical evidence
@@ -249,6 +250,33 @@ period, the simulated loss, the scenario and the 95 % Monte Carlo band:
 `<peril>` is the path of the peril folder in the input folder. Every CSV file uses `,` as
 separator and `.` as decimal mark.
 
+### Frequency and severity of a fitted LoB
+
+The severity law of a scenario LoB is fitted **given its frequency** (the peril frequency
+thinned by the miss factor of the LoB), as in the R tool. The two scenarios are two points of
+the OEP curve of the LoB, which combines both (Poisson: P(largest loss of the year > x) =
+1 − exp(−λ · (1 − F(x))), λ the frequency of the LoB, F the severity of one event). The fit looks
+for the law F that puts the curve through the two points for that λ.
+
+So frequency and scenarios are not two independent levers:
+
+- changing the frequency or the miss factor without changing the scenarios **refits the
+  severity**: the losses at the two scenario return periods stay exactly the same; the curve
+  moves elsewhere (below the first return period, between the two, beyond the second up to the
+  PML), and so do the mean and the AEP;
+- more events with the same scenarios means **more, but smaller events**. Example: frequency
+  0.10 → 0.15 (+50 %) on a Lognormal LoB with threshold 1 M, 5 M at RP 20 and 40 M at RP 200:
+  mean loss of an event 11.2 M → 8.1 M, annual mean loss +8 % only, OEP at RP 20 and RP 200
+  unchanged;
+- the scenarios set the level of risk at the key return periods; the frequency splits it
+  between many small and few large events. To raise the risk of a fitted LoB, review its
+  scenarios, not only the frequency;
+- a **custom LoB** is different: its table gives the severity of one event directly, without
+  return period, so a frequency +50 % gives +50 % on the annual mean loss.
+
+In the year-on-year analysis, this is why the frequency step (step 2) of a peril of fitted LoBs
+is usually small (docs/yoy.md).
+
 ### Tests
 
 ```
@@ -287,6 +315,20 @@ peril codes, then zone), applies the renames of `LoB_mapping_previous_year.csv`,
 amounts to the unit of N and checks the currency. Returns, per N peril, the previous year
 inputs under the N LoB names with the run settings of the previous year (step 0b). Its
 problems go to their own logs, never to the N perils (tests YOY-001 to YOY-008).
+
+### `multiline.yoy`
+Year-on-year analysis, phase Y2 (docs/yoy.md): the step engine. From the previous year inputs,
+each step switches one group of inputs to N (0b N-1 recomputed, 0c run settings, 1 deleted
+LoBs, 2 frequency, 3 miss factors, 4 PML, 5 threshold, 6 scenarios and custom tables, 7 laws
+and custom <-> fitted switches, 8 correlations, 9 new LoBs = N), with the random numbers of the N
+peril at every step. A switch that makes a LoB invalid (a mix of the two years, e.g. the N PML
+below the N-1 loss at RP2) is deferred to the next step and reported (`YOY-DEFERRED`). A step
+without change is not computed (effect exactly 0); a LoB is calibrated once per distinct input;
+a step that changes some LoBs copies the simulated losses of the others; step 9 is the N run.
+Each step is measured on its catfile: mean, AEP 200, OEP 200 and STEC of the total and of each
+LoB, total AEP at RP 10 to 500, diversification benefit. Run in the worker of the peril after
+its N outputs: the N outputs are the same with or without year-on-year analysis (YOY-025).
+The step table is written in `run.log`; the output files come in phase Y4.
 
 ### `multiline.inputs`
 Reads a peril folder into a `RawPeril` (values as read, invalid ones kept as `None` so that

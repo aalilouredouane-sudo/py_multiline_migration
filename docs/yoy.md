@@ -1,7 +1,8 @@
 # Year-on-year analysis (YoY): design
 
 Status: **design (phase Y0) validated on 2026-12-23; phase Y1 (inputs of the previous year) done:
-`multiline/yoy_inputs.py`, tests YOY-001 to YOY-008**. Replaces the analysis of change
+`multiline/yoy_inputs.py`, tests YOY-001 to YOY-008; phase Y2 (step engine) done: `multiline/yoy.py`,
+tests YOY-009 to YOY-017 and YOY-025**. Replaces the analysis of change
 (AoC) of the R tool. Decisions of 2026-12-20, 2026-12-22 and 2026-12-23 are marked as such;
 the open questions are listed at the end.
 
@@ -132,6 +133,54 @@ A custom LoB that stays custom takes its new table at step 6.
   * no plots, backtest or output file for the steps; the catfile of a step is built in memory for
     its figures only;
   * perils in parallel (one per processor, as the run).
+
+**Implementation notes (phase Y2, 2026-12-23)**
+
+* Step numbering: an extra step **0c Run settings** is computed only when the simulated or catfile
+  years of N differ from those of N-1.
+* Validity of an intermediate LoB: the rules of the input checks (scenario values, return periods
+  reachable with the LoB frequency, `multiline.checks.scenario_value_problems` and
+  `infeasible_return_periods`) and a successful fit of the chosen law. A LoB switch that breaks
+  them is deferred to the next step (several times if needed); the frequency, which concerns every
+  LoB, is deferred for the whole peril. Every deferral is a warning `YOY-DEFERRED` and a line of
+  "what changed". By step 7 every common LoB has its N inputs (valid with the N frequency), so a
+  deferral always ends by step 7.
+* A fitted LoB is refitted on its scenarios at every step where its frequency (step 2) or its miss
+  factor (step 3) changes: its loss at each scenario return period is kept, so the effect of a
+  frequency change on a fitted LoB is mostly offset by its severity. The frequency of a custom LoB
+  adds events with an unchanged severity. Example (exact calibration, frequency of the peril 0.10 ->
+  0.15, i.e. +50 %):
+
+  | | fitted LoB (Lognormal, threshold 1 M, RP 20: 5 M, RP 200: 40 M) | custom LoB (table 1 M to 100 M) |
+  |---|---|---|
+  | severity | refitted: meanlog 15.25 -> 14.55, sdlog 1.36 -> 1.60 | unchanged |
+  | median loss of an event | 5.2 M -> 3.1 M | unchanged |
+  | mean loss of an event | 11.2 M -> 8.1 M | 50.5 M |
+  | OEP at RP 20 / RP 200 | 5 M / 40 M -> 5 M / 40 M (the scenarios) | up (more events) |
+  | annual mean loss | 1.12 M -> 1.22 M (+8 %) | 5.05 M -> 7.58 M (+50 %) |
+
+  More events, but smaller ones: the scenarios say "a 40 M loss every 200 years" whatever the
+  frequency. In the waterfall, step 2 of a peril of fitted LoBs is therefore small; the change of
+  frequency shows in full only where the severity does not depend on it (custom LoBs). Explained to the
+  users in the README (user guide, "Frequency and severity of a fitted LoB").
+* Common random numbers make the effect of a change on the **total** regular (YOY-015: more events
+  or fewer hits move every simulated year in the same direction, hence every order statistic kept
+  in the catfile). The figures of **one LoB** in the catfile still carry the noise of the downsizing
+  (stratified on the total, section 5); and the steps that change the set of correlated LoBs or the
+  matrix (1, 8, 9) redraw the correlated normal variates of the other LoBs (same distribution,
+  other values: the Cholesky factor changes), so their own figures move by Monte Carlo noise at
+  these steps. See docs/limitations.md (year-on-year: LoB figures at steps 1, 8 and 9);
+  to be stated next to the LoB effects in the outputs (phase Y4).
+* The sum of the effects closes on N by construction (differences of consecutive steps); the
+  substantive checks are that the inputs after step 9 are those of N (`YoyError` otherwise) and
+  that step 8 gives the figures of the N run when step 9 adds nothing (warning `YOY-CHECK`
+  otherwise). On the sample folder with N-1 = N, the 19 perils give step 8 = N to the last digit:
+  the engine reproduces the run exactly.
+* A problem in the steps of a peril (`YOY-STEPS`) gives no year-on-year analysis for it; it never
+  changes the N run.
+* Cost measured on the sample folder (19 perils, 1,000,000 years, N-1 = N): 15.2 s without and
+  17.7 s with year-on-year analysis. The steps take about 0.2 s per peril; the difference comes
+  from the memory kept for the steps (x 1.5 measured), which lets 5 perils run at once instead of 7.
 
 ## 6. Results
 
