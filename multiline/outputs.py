@@ -324,10 +324,41 @@ def write_peril_outputs(folder, peril, calibration, result, backtest, catfile, s
 
 # ------------------------------------------------------------------------------- run summary
 
-def write_summary(path, run_log, perils, details):
-    """summary.xlsx: Perils (one row each), STEC (catfile, per column), Issues.
+def yoy_summary_rows(perils, details, previous_year):
+    """Rows of the YoY sheet of summary.xlsx: one per peril with a previous year, total STEC of N-1
+    published, method effect, effect of each step, N; status of the analysis."""
+    from multiline.yoy import PUBLISHED, STEPS
+    rows = []
+    for name in perils:
+        if name not in previous_year.logs:
+            continue
+        log = previous_year.logs[name]
+        result = details.get(name, {}).get("yoy")
+        matched = previous_year.perils.get(name)
+        row = {"peril": name, "previous year peril": matched.name if matched else None,
+               "status": "ERROR" if log.has_errors else "WARNING" if log.warnings else "OK"}
+        if result is not None:
+            first = result.steps[0]
+            row["N-1 published STEC"] = first.value(TOTAL, "stec") if first.step is PUBLISHED else None
+            for step_id, effect in result.effects():
+                row["method effect" if step_id == "0b" else f"step {step_id}"] = effect
+            row["N-1 recomputed STEC"] = result.step("0b").value(TOTAL, "stec")
+            row["N STEC"] = result.steps[-1].value(TOTAL, "stec")
+            row["steps computed"] = " ".join(step.step.id for step in result.steps if step.computed)
+            row["seconds"] = round(result.seconds, 3)
+        row["problems"] = "; ".join(f"[{issue.code}] {issue.message}" for issue in log.issues) or None
+        rows.append(row)
+    columns = (["peril", "previous year peril", "status", "N-1 published STEC", "method effect", "N-1 recomputed STEC"]
+               + [f"step {step.id}" for step in STEPS[1:]] + ["N STEC", "steps computed", "seconds", "problems"])
+    return rows, columns
 
-    details: {peril name: dict(frequency, events, catfile_events, catfile, stec, full_stec)}.
+
+def write_summary(path, run_log, perils, details, previous_year=None):
+    """summary.xlsx: Perils (one row each), STEC (catfile, per column), Issues; YoY (one row per
+    peril) when a previous year is set.
+
+    details: {peril name: dict(frequency, events, catfile_events, catfile, stec, full_stec, yoy)};
+    previous_year: PreviousYearInputs or None.
     """
     import pandas as pd
 
@@ -357,7 +388,11 @@ def write_summary(path, run_log, perils, details):
             stec_rows.append({"peril": name, "column": column, "mean annual loss": values[0],
                               "AEP 200": values[1], "STEC": values[2],
                               "STEC full simulation": full_values[2]})
-    for owner, log in [("(run)", run_log), *((name, log) for name, (_, log) in perils.items())]:
+    logs = [("(run)", run_log), *((name, log) for name, (_, log) in perils.items())]
+    if previous_year is not None:
+        logs += [("(year-on-year)", previous_year.run_log), *((f"{name} (year-on-year)", log)
+                                                              for name, log in previous_year.logs.items())]
+    for owner, log in logs:
         for issue in log.issues:
             issue_rows.append({"peril": owner, "severity": issue.severity, "code": issue.code, "file": issue.file,
                                "location": issue.location, "message": issue.message, "hint": issue.hint})
@@ -371,6 +406,9 @@ def write_summary(path, run_log, perils, details):
         "Issues": pd.DataFrame(issue_rows, columns=["peril", "severity", "code", "file", "location", "message",
                                                     "hint"]),
     }
+    if previous_year is not None:
+        rows, columns = yoy_summary_rows(perils, details, previous_year)
+        sheets["YoY"] = pd.DataFrame(rows, columns=columns)
     with pd.ExcelWriter(path, engine="openpyxl") as writer:
         for sheet, frame in sheets.items():
             frame.to_excel(writer, sheet_name=sheet, index=False)

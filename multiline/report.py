@@ -24,6 +24,7 @@ from multiline.frequency import minimum_return_period
 from multiline.model import SIMULATION_SEED
 from multiline.oep import oep_loss
 from multiline.simulation import CURVE_RETURN_PERIODS, TOTAL
+from multiline.yoy_outputs import yoy_report
 
 # Return periods of the summary table: "Summary AOP OEP" sheet of the R Result Report
 SUMMARY_RETURN_PERIODS = [2, 3, 5, 7, 10, 11, 13, 14, 17, 20, 25, 33, 50, 100, 111, 125, 143, 167, 200, 250, 333, 500,
@@ -56,6 +57,10 @@ def chart_return_periods():
     """About CHART_POINTS integer return periods from 1 to 1,000 (log spaced) and 2,000."""
     grid = np.unique(np.round(np.geomspace(1, 1000, CHART_POINTS)).astype(int))
     return [int(rp) for rp in grid] + [2000]
+
+
+def _path(value):
+    return None if value is None else str(value)
 
 
 def describe_issue(issue):
@@ -220,9 +225,19 @@ def read_limitations(path=LIMITATIONS_FILE):
     return rows
 
 
-def build_run_report(settings, inputs_dir, output_dir, run_log, peril_reports, started=None):
-    """Report content of the run."""
+def peril_yoy_report(result, log):
+    """Content of the YoY tab of a peril: yoy_outputs.yoy_report, and the year-on-year issues of the
+    peril; without result (analysis not done) the issues only."""
+    content = yoy_report(result) if result is not None else {"steps": []}
+    content["issues"] = [describe_issue(issue) for issue in log.issues]
+    return content
+
+
+def build_run_report(settings, inputs_dir, output_dir, run_log, peril_reports, started=None, previous_year=None):
+    """Report content of the run. previous_year (PreviousYearInputs): its run issues are shown with
+    those of the run."""
     started = started or datetime.now()
+    issues = list(run_log.issues) + (list(previous_year.run_log.issues) if previous_year is not None else [])
     return {
         "title": "Man-made multiline model - run report",
         "version": __version__,
@@ -232,8 +247,10 @@ def build_run_report(settings, inputs_dir, output_dir, run_log, peril_reports, s
         "output_dir": str(output_dir),
         "settings": {"simulated_years": settings.simulated_years, "catfile_years": settings.catfile_years,
                      "seed": SIMULATION_SEED, "plots": settings.plots,
-                     "full_size_catfile": settings.full_size_catfile, "source": settings.source},
-        "run_issues": [describe_issue(issue) for issue in run_log.issues],
+                     "full_size_catfile": settings.full_size_catfile, "source": settings.source,
+                     "previous_year_inputs": _path(getattr(settings, "previous_year_inputs", None)),
+                     "previous_year_outputs": _path(getattr(settings, "previous_year_outputs", None))},
+        "run_issues": [describe_issue(issue) for issue in issues],
         "perils": peril_reports,
         "limitations": read_limitations(),
     }

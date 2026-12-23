@@ -25,13 +25,14 @@ from multiline.model import SIMULATION_SEED
 from multiline.downsizing import CatfileError, build_catfile
 from multiline.outputs import (BACKTESTS_DIR, CALIBRATION_DIR, CATFILE_DIR, PLOTS_DIR, SNAPSHOT_DIR, SUMMARY_FILE,
                                full_size_catfile_name, severity_table_name, write_peril_outputs, write_summary)
-from multiline.report import build_peril_report, build_run_report
+from multiline.report import build_peril_report, build_run_report, peril_yoy_report
 from multiline.report_excel import write_excel_report
 from multiline.report_html import write_html_report
 from multiline.simulation import TOTAL, check_backtest, describe_backtest, scenario_backtest, simulate_peril
 from multiline.logs import close_logging, get_logger, setup_logging
 from multiline.yoy import YoyError, run_yoy
 from multiline.yoy_inputs import PREVIOUS_YEAR, load_previous_year
+from multiline.yoy_outputs import YOY_DIR, write_yoy
 
 CHECKS_FILE = "input_checks.csv"
 REPORT_FILE = "report.html"
@@ -232,12 +233,13 @@ def simulate_and_write(name, peril, calibration, settings, output_dir, log, logg
     logger.info(f"    outputs: {folder}")
     if previous is not None:
         del result      # memory: only the N catfile is needed (step 9)
-        details["yoy"], details["yoy_log"] = year_on_year(name, previous, peril, settings, catfile, logger)
+        details["yoy"], details["yoy_log"] = year_on_year(name, previous, peril, settings, catfile, logger, folder)
     return details
 
 
-def year_on_year(name, previous, peril, settings, catfile, logger):
-    """Year-on-year steps of one peril, after its N run: (YoyResult or None, IssueLog)."""
+def year_on_year(name, previous, peril, settings, catfile, logger, folder=None):
+    """Year-on-year steps of one peril, after its N run: (YoyResult or None, IssueLog). The step
+    tables are written to folder/yoy (folder: output folder of the peril)."""
     yoy_log = IssueLog()
     try:
         yoy = run_yoy(previous, peril, (previous.simulated_years, previous.catfile_years),
@@ -263,6 +265,12 @@ def year_on_year(name, previous, peril, settings, catfile, logger):
                 what += f"; +{len(step.changes) - 3} more"
             logger.info(f"      {step.step.id:<3}{step.step.name:<16}{value:>18,.0f}{effect}" + (f"  {what}" if what else ""))
             before = value
+        if folder is not None:
+            try:
+                logger.info(f"    year-on-year outputs: {write_yoy(folder, yoy)}")
+            except OSError as error:
+                yoy_log.error("YOY-WRITE", f"year-on-year tables not written: {error}", str(folder / YOY_DIR),
+                              hint="close the files open in another program and check the free disk space")
     for issue in yoy_log.errors:
         logger.error(f"  {name}: year-on-year: {issue.describe()}")
     for issue in yoy_log.warnings:
@@ -406,15 +414,18 @@ def _replay(name, result, perils, logger):
     perils[name][1].extend(peril_log)
 
 
-def write_reports(output_dir, settings, inputs_dir, run_log, perils, calibrations, details, logger):
+def write_reports(output_dir, settings, inputs_dir, run_log, perils, calibrations, details, logger,
+                  previous_year=None):
     """result_report.xlsx of every downsized peril and report.html of the run. A report that
     cannot be written is logged as an error; it never stops the run. Return True if report.html
-    was written."""
+    was written. previous_year (PreviousYearInputs): adds the year-on-year results (YoY sheet and tab)."""
     reports = []
     for name, (peril, log) in perils.items():
         try:
             report = build_peril_report(name, peril, log, calibrations.get(name), details.get(name),
                                         settings.simulated_years)
+            if previous_year is not None and name in previous_year.logs:
+                report["yoy"] = peril_yoy_report(details.get(name, {}).get("yoy"), previous_year.logs[name])
         except Exception as error:  # noqa: BLE001 - a report problem must not stop the run
             logger.error(f"{name}: report content could not be built: {error!r}")
             report = {"name": name, "status": "ERROR", "issues": []}
@@ -426,7 +437,7 @@ def write_reports(output_dir, settings, inputs_dir, run_log, perils, calibration
                 logger.error(f"{name}: {EXCEL_REPORT_FILE} could not be written: {error!r}")
     try:
         write_html_report(output_dir / REPORT_FILE, build_run_report(settings, inputs_dir, output_dir, run_log,
-                                                                     reports))
+                                                                     reports, previous_year=previous_year))
     except Exception as error:  # noqa: BLE001
         logger.error(f"{REPORT_FILE} could not be written: {error!r}")
         return False
@@ -552,10 +563,11 @@ def _run(inputs_dir, output_dir, workers=None):
                                                "simulated or written (see its errors)")
     write_issues(output_dir / CHECKS_FILE, run_log, perils, previous_year)
     try:
-        write_summary(output_dir / SUMMARY_FILE, run_log, perils, details)
+        write_summary(output_dir / SUMMARY_FILE, run_log, perils, details, previous_year)
     except OSError as error:
         logger.error(f"summary.xlsx could not be written: {error}")
-    report_written = write_reports(output_dir, settings, inputs_dir, run_log, perils, calibrations, details, logger)
+    report_written = write_reports(output_dir, settings, inputs_dir, run_log, perils, calibrations, details, logger,
+                                   previous_year)
 
     valid = [name for name, (peril, log) in perils.items() if peril_status(peril, log) != "ERROR"]
     failed = [name for name in perils if name not in valid]

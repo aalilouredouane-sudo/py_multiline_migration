@@ -414,12 +414,17 @@ PHASES = [
             "step, unchanged steps not computed, calibration cache, only the changed LoBs resimulated, step 9 = the "
             "N run, run in the worker of the peril after its N outputs). Y3: step 0a, the published figures of "
             "the previous year read in its catfile (found in its output folder, or by content), checked against its "
-            "stec.csv (the catfile prevails, warning); method effect 0b - 0a."
+            "stec.csv (the catfile prevails, warning); method effect 0b - 0a. Y4: outputs: yoy/yoy.csv and "
+            "yoy/yoy_changes.csv per peril, sheet YoY of result_report.xlsx (waterfall of the total STEC), tab "
+            "Year-on-year of report.html, sheet YoY of summary.xlsx; a run without previous year unchanged."
         ),
         "python": ["multiline/yoy_inputs.py", "multiline/yoy.py",
                    "multiline/pipeline.py (read_previous_year, nested_previous_year, year_on_year)",
-                   "multiline/simulation.py (simulate_peril reuse)", "multiline/checks.py (scenario_value_problems)"],
-        "tests": _ids("YOY", list(range(1, 21)) + [25]),
+                   "multiline/simulation.py (simulate_peril reuse)", "multiline/checks.py (scenario_value_problems)",
+                   "multiline/yoy_outputs.py", "multiline/report.py (peril_yoy_report)",
+                   "multiline/report_excel.py (sheet YoY)", "multiline/report_html.py (tab Year-on-year)",
+                   "multiline/outputs.py (write_summary, sheet YoY)"],
+        "tests": _ids("YOY", list(range(1, 27))),
         "r_coverage": [
             ("1-datatreatment.R", "lines 16-60 and 155-330: copy and reading of the N-1 inputs of the AoC (AoC step folders)",
              "yoy_inputs.load_previous_year", "Replaced",
@@ -435,6 +440,10 @@ PHASES = [
                                 "Input_parameters and Raw data)", "yoy.published_step", "Replaced",
              "N-1 inputs read from its input folder; published figures read from its catfile (ReMetrica format, "
              "any tool); the R Result Report is not read", "YOY-018..YOY-020"),
+            ("AoC Excel template", "AoC results copied by hand from the outputs of every step into an Excel "
+                                   "template (waterfall)", "yoy_outputs, report_excel, report_html", "Replaced",
+             "tables, waterfall sheet, report tab and summary sheet written by the run; a run without previous "
+             "year unchanged", "YOY-021..YOY-024, YOY-026"),
         ],
         "bugs": [],
     },

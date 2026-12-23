@@ -47,7 +47,7 @@ TEMPLATE = r"""<!DOCTYPE html>
   --brand-soft: #eef1f8; --brand-ink: #ffffff;
   --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17;
   --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d; --good-text: #006c10; --warning-text: #8a5a00;
-  --good-soft: #e9f8ec; --warning-soft: #fff6e0; --critical-soft: #fdecec;
+  --good-soft: #e9f8ec; --warning-soft: #fff6e0; --critical-soft: #fdecec; --total: #2f3e6b;
   --shadow: 0 1px 2px rgba(22,25,43,.04), 0 6px 20px rgba(22,25,43,.05);
 }
 @media (prefers-color-scheme: dark) {
@@ -58,7 +58,7 @@ TEMPLATE = r"""<!DOCTYPE html>
     --brand-soft: #222a44;
     --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23;
     --good-text: #53c556; --warning-text: #f5c451;
-    --good-soft: rgba(10,172,35,.14); --warning-soft: rgba(251,179,21,.14); --critical-soft: rgba(220,60,61,.16);
+    --good-soft: rgba(10,172,35,.14); --warning-soft: rgba(251,179,21,.14); --critical-soft: rgba(220,60,61,.16); --total: #8b9bd3;
     --shadow: 0 1px 2px rgba(0,0,0,.3);
   }
 }
@@ -197,11 +197,14 @@ select { font: inherit; padding: 5px 10px; border-radius: 8px; border: 1px solid
 .legend span.key { display: inline-block; width: 16px; height: 2px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
 .legend span.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; vertical-align: middle; margin-right: 5px; background: var(--ink); }
 .legend span.band { display: inline-block; width: 18px; height: 8px; border-radius: 4px; vertical-align: middle; margin-right: 5px; background: var(--s1); opacity: .25; }
+.legend span.sq { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
 .legend span.tline { display: inline-block; width: 0; height: 12px; border-left: 2px dashed var(--ink-2); vertical-align: middle; margin-right: 6px; }
 svg { display: block; width: 100%; height: auto; overflow: visible; }
 svg text { fill: var(--ink-3); font-size: 11px; font-variant-numeric: tabular-nums; }
 svg text.lbl { fill: var(--ink); font-size: 12px; }
 svg text.mark { fill: var(--ink-2); font-size: 10.5px; font-weight: 600; }
+svg text.val { fill: var(--ink); font-size: 11px; font-weight: 600; }
+svg text.sid { fill: var(--ink); font-size: 11px; font-weight: 650; }
 svg:focus { outline: 2px solid var(--s1); outline-offset: 2px; }
 svg g.brow:hover rect.hit { fill: var(--ring); }
 .tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--ring);
@@ -729,6 +732,145 @@ function inputsBlock(p) {
                              amount(l.loss2), amount(l.pml), num(l.miss_factor)]), [false, false, true, true, true, true, true, true, true]));
 }
 
+// ---------------------------------------------------------------- year-on-year
+const INDICATORS = {stec: "STEC", aep_200: "AEP 200", oep_200: "OEP 200", mean: "Mean annual loss"};
+function yoyValue(step, column, indicator) {
+  const f = step.figures[column];
+  return f && f[indicator] != null ? f[indicator] : 0;
+}
+// bars N-1 -> N: published (or recomputed) figure, one bar per step (method for 0b), N figure
+function yoyBars(yoy, column, indicator) {
+  const steps = yoy.steps, first = steps[0];
+  const v0 = yoyValue(first, column, indicator);
+  const bars = [{id: first.id, name: first.id === "0a" ? "N-1 published" : "N-1 recomputed", kind: "total", value: v0, start: 0, end: v0}];
+  let level = v0;
+  for (let n = 1; n < steps.length; n++) {
+    const s = steps[n], effect = yoyValue(s, column, indicator) - yoyValue(steps[n - 1], column, indicator);
+    bars.push({id: s.id, name: s.id === "0b" ? "Method" : s.name, kind: "effect", value: effect, start: level,
+               end: level + effect, computed: s.computed !== "no", noisy: s.noisy, changes: s.changes.length});
+    level += effect;
+  }
+  const last = steps[steps.length - 1], vn = yoyValue(last, column, indicator);
+  bars.push({id: "N", name: "N", kind: "total", value: vn, start: 0, end: vn});
+  return bars;
+}
+const nf2 = new Intl.NumberFormat("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+// signed effect in millions; 2 decimals below 0.05 million, so that a small effect does not read "0.0"
+function signed(v) {
+  if (v == null) return "-";
+  const m = Math.abs(v) / 1e6;
+  return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + (m > 0 && m < 0.05 ? nf2 : nf1).format(m);
+}
+
+function waterfallChart(bars, title, unit, noisyColumn) {
+  const W = 980, H = 340, M = {l: 64, r: 10, t: 24, b: 48};
+  const slot = (W - M.l - M.r) / bars.length, bw = Math.min(46, slot * 0.6);
+  const ends = bars.flatMap(b => [b.start, b.end, 0]);
+  const lo = Math.min(...ends), hi = Math.max(...ends);
+  const step = niceStep(((hi - lo) || Math.abs(hi) || 1) / 5);
+  const ymin = Math.floor(lo / step) * step, ymax = Math.ceil(hi * 1.08 / step) * step || step;
+  const Y = v => H - M.b - (v - ymin) / ((ymax - ymin) || 1) * (H - M.t - M.b);
+  const svg = svgEl("svg", {viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0,
+                            "aria-label": title + ". Values in the table below."});
+  for (let y = ymin; y <= ymax + 1e-9 * Math.abs(ymax || 1); y += step) {
+    svg.append(svgEl("line", {x1: M.l, x2: W - M.r, y1: Y(y), y2: Y(y),
+                              style: `stroke: var(${Math.abs(y) < step / 1e6 ? "--axis" : "--grid"})`}));
+    const t = svgEl("text", {x: M.l - 6, y: Y(y) + 4, "text-anchor": "end"}); t.textContent = short(y); svg.append(t);
+  }
+  const yt = svgEl("text", {x: 12, y: M.t - 10}); yt.textContent = unit; svg.append(yt);
+  bars.forEach((b, i) => {
+    const x = M.l + i * slot + (slot - bw) / 2;
+    const top = Y(Math.max(b.start, b.end)), bottom = Y(Math.min(b.start, b.end));
+    const color = b.kind === "total" ? "--total" : b.value > 0 ? "--s2" : "--s1";
+    const g = svgEl("g", {class: "brow"});
+    g.append(svgEl("rect", {class: "hit", x: M.l + i * slot, y: M.t - 18, width: slot, height: H - M.t - M.b + 18 + 40, rx: 6,
+                            style: "fill: transparent"}));
+    if (b.kind === "total" || Math.abs(b.value) > 0) {
+      g.append(svgEl("rect", {x, y: top, width: bw, height: Math.max(1.5, bottom - top), rx: 3, style: `fill: var(${color})`}));
+    } else {
+      g.append(svgEl("line", {x1: x, x2: x + bw, y1: Y(b.end), y2: Y(b.end), style: "stroke: var(--ink-3); stroke-width: 1.5"}));
+    }
+    const label = svgEl("text", {x: x + bw / 2, y: top - 6, "text-anchor": "middle",
+                                 class: b.kind === "total" || b.value ? "val" : ""});
+    label.textContent = b.kind === "total" ? millions(b.value) : b.value ? signed(b.value) : "0";
+    g.append(label);
+    const id = svgEl("text", {x: x + bw / 2, y: H - M.b + 16, "text-anchor": "middle", class: "sid"});
+    id.textContent = b.id + (noisyColumn && b.noisy ? " *" : ""); g.append(id);
+    const name = svgEl("text", {x: x + bw / 2, y: H - M.b + 31, "text-anchor": "middle"});
+    name.textContent = b.name.length > 13 ? b.name.slice(0, 12) + "\u2026" : b.name; g.append(name);
+    const tip = svgEl("title", {});
+    tip.textContent = b.kind === "total" ? `${b.name}: ${millions(b.value)} ${unit}`
+      : `${b.id} ${b.name}: ${signed(b.value)} ${unit} (${millions(b.start)} \u2192 ${millions(b.end)})` +
+        (b.computed ? "" : ", not computed: nothing switched") + (noisyColumn && b.noisy ? ", LoB figure with Monte Carlo noise" : "");
+    g.append(tip);
+    svg.append(g);
+    if (i < bars.length - 1) {
+      const nx = M.l + (i + 1) * slot + (slot - bw) / 2;
+      svg.append(svgEl("line", {x1: x + bw, x2: nx, y1: Y(b.end), y2: Y(b.end),
+                                style: "stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 3 3"}));
+    }
+  });
+  return el("div", {class: "chart"}, el("div", {class: "ctitle", text: title}),
+    el("div", {class: "legend"}, el("span", {}, el("span", {class: "sq", style: "background: var(--total)"}), "N-1 and N"),
+       el("span", {}, el("span", {class: "sq", style: "background: var(--s2)"}), "increase"),
+       el("span", {}, el("span", {class: "sq", style: "background: var(--s1)"}), "decrease"),
+       el("span", {}, el("span", {class: "key", style: "background: var(--ink-3)"}), "no change")), svg);
+}
+
+function yoyBlock(p) {
+  const y = p.yoy, block = el("div"), cur = p.inputs.currency_code, unit = "millions " + cur;
+  if (!y.steps.length) {
+    block.append(el("div", {class: "note", text: "No year-on-year analysis for this peril."}));
+    if (y.issues.length) block.append(el("div", {class: "callout"}, issueList(y.issues)));
+    return block;
+  }
+  const first = y.steps[0], recomputed = y.steps.find(s => s.id === "0b"), last = y.steps[y.steps.length - 1];
+  const v = s => yoyValue(s, TOTAL, "stec");
+  const hero = tile("N STEC", millions(v(last)), unit); hero.classList.add("hero");
+  block.append(el("div", {class: "sub", text: `Previous year: ${y.previous}. Steps computed: ${y.computed.join(" ") || "none"} ` +
+                                           `(${num(y.seconds, 1)} s).`}));
+  if (y.issues.length) block.append(el("div", {class: "callout"}, issueList(y.issues)));
+  block.append(el("div", {class: "tiles"},
+    y.published ? tile("N-1 STEC published", millions(v(first)), unit) : null,
+    tile("N-1 STEC recomputed", millions(v(recomputed)), unit), hero,
+    tile("Change N / N-1", pct(v(first) ? v(last) / v(first) - 1 : null), y.published ? "against the published figure" : "against the recomputed figure")));
+  const column = el("select", {"aria-label": "Column"}, y.columns.map(c => el("option", {value: c, text: c === TOTAL ? "Total (all LoBs)" : c})));
+  const indicator = el("select", {"aria-label": "Figure"}, Object.entries(INDICATORS).map(([k, t]) => el("option", {value: k, text: t})));
+  const chart = el("div"), tab = el("div"), notice = el("div");
+  function draw() {
+    const c = column.value, k = indicator.value, bars = yoyBars(y, c, k), lob = c !== TOTAL;
+    chart.replaceChildren(waterfallChart(bars, `${INDICATORS[k]} - ${lob ? c : "total"}, previous year to N`, unit, lob));
+    notice.replaceChildren(lob ? el("div", {class: "callout"}, el("span", {class: "icon WARNING", text: ICON.WARNING}),
+      el("div", {text: "* " + y.notes[0]})) : []);
+    tab.replaceChildren(el("h4", {text: `${INDICATORS[k]} by step - ${lob ? c : "total"} (${unit})`}),
+      table(["Step", "Name", "Computed", INDICATORS[k], "Effect", "What changed"],
+        y.steps.map((s, n) => [s.id, s.name + (lob && s.noisy ? " *" : ""), s.computed,
+          s.figures[c] ? millions(s.figures[c][k]) : "-", n ? signed(yoyValue(s, c, k) - yoyValue(y.steps[n - 1], c, k)) : "-",
+          s.changes.length ? s.changes.length + (s.changes.length > 1 ? " changes" : " change") : ""]),
+        [false, false, false, true, true, false], row => row[0] === "9" || row[0] === first.id ? "hl" : ""));
+  }
+  column.addEventListener("change", draw); indicator.addEventListener("change", draw);
+  block.append(el("div", {class: "filters"}, el("label", {text: "Column"}), column, el("label", {text: "Figure"}), indicator),
+               chart, notice, tab);
+  draw();
+  block.append(el("h4", {text: `Total by step (${unit})`}),
+    table(["Step", "Name", "STEC", "Mean annual loss", "AEP 200", "OEP 200", "Diversification benefit",
+           ...first.total_aep.filter(([rp]) => rp !== 200).map(([rp]) => "AEP " + rp)],
+      y.steps.map(s => { const f = s.figures[TOTAL] || {};
+        return [s.id, s.name, millions(f.stec), millions(f.mean), millions(f.aep_200), millions(f.oep_200),
+                millions(s.diversification), ...s.total_aep.filter(([rp]) => rp !== 200).map(([, a]) => millions(a))]; }),
+      [false, false, ...first.total_aep.map(() => true), true, true, true, true]));
+  const changes = y.steps.flatMap(s => s.changes.map(c => [s.id + " " + s.name, c.lob || "(peril)", c.item,
+    c.previous || "-", c.current || "-", c.note]));
+  block.append(el("h4", {text: "What changed"}),
+    changes.length ? table(["Step", "LoB", "Item", "N-1", "N", "Note"], changes, [false, false, false, false, false, false])
+                   : el("div", {class: "note", text: "No input changed: the previous year and N have the same inputs."}));
+  block.append(el("h4", {text: "Reading the steps"}), el("ul", {}, y.notes.map(t => el("li", {text: t}))),
+    el("div", {class: "note", text: "Full figures of every step and column: yoy/yoy.csv; what changed: yoy/yoy_changes.csv; " +
+      "waterfall: sheet YoY of result_report.xlsx."}));
+  return block;
+}
+
 function perilSection(p, index) {
   const card = el("section", {class: "card", id: "peril-" + index});
   card.append(el("h2", {}, shortName(p), badge(p.status)));
@@ -756,7 +898,9 @@ function perilSection(p, index) {
     {label: "Results", build: () => resultsBlock(p)},
     {label: "Calibration", count: p.lobs.length + " LoBs", build: () => calibrationBlock(p)},
     {label: "Backtests", count: out ? "\u26a0 " + out : "\u2714", build: () => backtestBlock(p)},
-    {label: "Inputs", build: () => inputsBlock(p)}]));
+    {label: "Inputs", build: () => inputsBlock(p)},
+    ...(p.yoy ? [{label: "Year-on-year", count: p.yoy.issues.some(i => i.severity === "ERROR") ? "\u2716"
+                   : p.yoy.issues.length ? "\u26a0 " + p.yoy.issues.length : "\u2714", build: () => yoyBlock(p)}] : [])]));
   return card;
 }
 
@@ -774,7 +918,10 @@ function settings() {
     ["Input folder", R.inputs_dir], ["Output folder", R.output_dir], ["Settings read from", s.source],
     ["Simulated years", amount(s.simulated_years)], ["Catfile years", amount(s.catfile_years)],
     ["Random seed (fixed)", s.seed], ["Plots", s.plots ? "yes" : "no"],
-    ["Full-size catfile", s.full_size_catfile ? "yes" : "no"]], [false, false])));
+    ["Full-size catfile", s.full_size_catfile ? "yes" : "no"],
+    ...(s.previous_year_inputs ? [["Previous year input folder", s.previous_year_inputs],
+                                  ["Previous year output folder", s.previous_year_outputs || "next to its input folder"]] : [])],
+    [false, false])));
   card.append(el("h4", {text: "Definitions"}), el("ul", {},
     el("li", {text: "AEP (aggregate exceedance probability): the sum of the losses of a year exceeds the amount once every RP years on average."}),
     el("li", {text: "OEP (occurrence exceedance probability): the largest event loss of a year exceeds the amount once every RP years on average."}),

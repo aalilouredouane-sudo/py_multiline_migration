@@ -3,7 +3,8 @@
 Status: **design (phase Y0) validated on 2026-12-23; phase Y1 (inputs of the previous year) done:
 `multiline/yoy_inputs.py`, tests YOY-001 to YOY-008; phase Y2 (step engine) done: `multiline/yoy.py`,
 tests YOY-009 to YOY-017 and YOY-025; phase Y3 (published figures, step 0a) done: tests YOY-018 to
-YOY-020**. Replaces the analysis of change
+YOY-020; phase Y4 (outputs) done: `multiline/yoy_outputs.py`, tests YOY-021 to YOY-024 and
+YOY-026**. Replaces the analysis of change
 (AoC) of the R tool. Decisions of 2026-12-20, 2026-12-22 and 2026-12-23 are marked as such;
 the open questions are listed at the end.
 
@@ -181,7 +182,8 @@ A custom LoB that stays custom takes its new table at step 6.
   matrix (1, 8, 9) redraw the correlated normal variates of the other LoBs (same distribution,
   other values: the Cholesky factor changes), so their own figures move by Monte Carlo noise at
   these steps. See docs/limitations.md (year-on-year: LoB figures at steps 1, 8 and 9);
-  to be stated next to the LoB effects in the outputs (phase Y4).
+  stated next to the LoB effects in the outputs (phase Y4: note of the YoY sheet and tab, steps
+  marked * when a LoB is shown).
 * The sum of the effects closes on N by construction (differences of consecutive steps); the
   substantive checks are that the inputs after step 9 are those of N (`YoyError` otherwise) and
   that step 8 gives the figures of the N run when step 9 adds nothing (warning `YOY-CHECK`
@@ -207,6 +209,22 @@ Outputs:
 * `result_report.xlsx`: sheet YoY with the waterfall N-1 → N (style of the nuclear report);
 * `report.html`: YoY tab per peril (waterfall, table of the steps, what changed);
 * `summary.xlsx`: sheet YoY (one row per peril: N-1 published, method, each step, N published).
+
+Implemented in phase Y4 (`multiline/yoy_outputs.py`):
+* the waterfall starts from the published N-1 figure (step 0a), then the method effect (0b − 0a),
+  then one bar per step (0c to 9, a step without change has a bar of 0: the bars are always the
+  same, in the same order), and ends on N; without published figures it starts from the N-1
+  recomputed figure. Excel: stacked bars with an invisible base (nuclear report), increases in
+  orange, decreases in blue, N-1 and N in navy; HTML: the same for any column and figure (STEC,
+  AEP 200, OEP 200, mean), hover text per bar, tables of the figures;
+* a LoB absent at a step (removed at step 1, added at step 9) has no figure; its effect at that
+  step counts from 0;
+* the CSV files keep full precision (values of what changed in R's notation); the reports show
+  amounts with separators;
+* the tables are written in the worker of the peril, after its steps (`YOY-WRITE` if they cannot
+  be); the reports and the summary are written at the end of the run;
+* a run without previous year folder writes none of these outputs; its other outputs are
+  unchanged (YOY-024).
 
 ## 7. Automatic checks (run time)
 
