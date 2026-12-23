@@ -87,8 +87,10 @@ PHASES = [
             ("1-datatreatment.R", "LoBs reordered by the correlation matrix, Distributions_LoB read by position",
              "every input keyed by LoB name", "Fixed", "BUG-001", "BUG-001"),
             ("1-datatreatment.R", "PML from Limit, custom PMLs added", "inputs.assemble_peril", "Migrated", "", "INP-012, INP-018"),
-            ("1-datatreatment.R", "lines 155-330: AoC N-1 inputs", "CHK-LEGACY-AOC (detected, not used)",
-             "Planned (post-migration)", "AoC / YoY topic; a legacy AoC request is reported as ignored", "CHK-021"),
+            ("1-datatreatment.R", "lines 155-330: AoC N-1 inputs",
+             "CHK-LEGACY-AOC (legacy AoC_bool not used, see phase 8)", "Replaced",
+             "the year-on-year analysis is asked for in parameters.xlsx; a legacy AoC request points to it",
+             "CHK-021"),
             ("1-datatreatmentfunctions.R", "treatment.scenarios, apply_filters_scenarios, scenario.check.*, checkLowLevel, checkDateFormat",
              "-", "Dropped (dead code)", "never called by the R tool", "-"),
             ("-", "checks absent from R: correlation shape / symmetry / diagonal / range / PSD, numbers, "
@@ -396,6 +398,26 @@ PHASES = [
                                          "(tools/compare_end_to_end_with_r.py)", "E2E-001, E2E-003"),
             ("PS6_multiline_main_eframe_Local.R", "set.seed(Target.year): same results for the same inputs",
              "SIMULATION_SEED", "Fixed", "fixed seed, one stream per peril (BUG-007)", "E2E-002"),
+        ],
+        "bugs": [],
+    },
+    {
+        "id": 8,
+        "name": "Year-on-year analysis",
+        "scope": (
+            "Post-migration: year-on-year analysis replacing the R AoC (docs/yoy.md). Y1: inputs of the previous "
+            "year (current format, an R folder converted once, cell 'Previous year input folder' of the Run "
+            "sheet), perils matched "
+            "by entity and peril, renamed LoBs through LoB_mapping_previous_year.csv (no split or merge), amounts "
+            "converted to the unit of N, same currency required; the N run unaffected."
+        ),
+        "python": ["multiline/yoy_inputs.py", "multiline/pipeline.py (read_previous_year, nested_previous_year)"],
+        "tests": _ids("YOY", range(1, 9)),
+        "r_coverage": [
+            ("1-datatreatment.R", "lines 16-60 and 155-330: copy and reading of the N-1 inputs of the AoC (AoC step folders)",
+             "yoy_inputs.load_previous_year", "Replaced",
+             "folder given in parameters.xlsx, current or legacy format, perils matched by entity and peril, "
+             "renamed LoBs, unit conversion, currency check", "YOY-001..YOY-008"),
         ],
         "bugs": [],
     },

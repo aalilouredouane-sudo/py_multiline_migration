@@ -1,6 +1,7 @@
 # Year-on-year analysis (YoY): design
 
-Status: **design (phase Y0), validated on 2026-12-23**. Replaces the analysis of change
+Status: **design (phase Y0) validated on 2026-12-23; phase Y1 (inputs of the previous year) done:
+`multiline/yoy_inputs.py`, tests YOY-001 to YOY-008**. Replaces the analysis of change
 (AoC) of the R tool. Decisions of 2026-12-20, 2026-12-22 and 2026-12-23 are marked as such;
 the open questions are listed at the end.
 
@@ -22,7 +23,7 @@ Excel template to read the analysis.
 
 | R | Python |
 |---|---|
-| N-1 rebuilt from its Result Report | N-1 read from its **input folder** (Python or R legacy format), decision of 2026-12-20 |
+| N-1 rebuilt from its Result Report | N-1 read from its **input folder** (current format; an R folder converted once), decisions of 2026-12-20 and 2026-12-23 |
 | code copied 8 times, global variables | one step engine, each step = the inputs of the previous step + one group switched |
 | threshold, scenarios and PML in one step | three steps: PML, threshold, scenarios |
 | miss factors after correlations | miss factors with the frequency (they thin it), decision of 2026-12-22 |
@@ -64,9 +65,18 @@ A custom LoB that stays custom takes its new table at step 6.
 
 * **Previous year folder**: cell "Previous year input folder" of the Run sheet of
   `parameters.xlsx` (already in the workbook, ignored until now with a warning). Path to the N-1
-  input folder, in the current format (`parameters.xlsx` + peril folders) or the R legacy format
-  (`user_choice/user_choice_parameters.xlsx` per peril folder), read by the existing readers and
-  checked by the existing checks.
+  input folder, in the current format (`parameters.xlsx` + peril folders), read by the existing
+  readers and checked by the existing checks. **No R-specific code in the year-on-year analysis**
+  (decision of 2026-12-23): for the first YoY after the R tool, the last R input folder is converted
+  once with `tools/convert_legacy_inputs.py` (its `simulation_size` and `simulation_catfile` go to
+  the Run sheet); a legacy folder given as it is gets the error YOY-FOLDER with this hint. At the
+  final clean-up, the legacy reading leaves the package too (N run): only the conversion tool keeps
+  the R format.
+* **Published N-1 figures (step 0a, decision of 2026-12-23)**: computed from the **N-1 catfile**
+  (ReMetrica format, whatever tool wrote it); compared with the N-1 report of the Python tool
+  when available, the catfile prevailing and a gap giving a warning. The R Result Report is not
+  read. Location: new cell of the Run sheet for the N-1 output folder, found automatically when the
+  previous year folder is the `inputs_snapshot` of a Python run (phase Y3).
 * **Matching of the perils**: by entity and peril (codes), e.g. "AXA France / Marine" of N with
   "AXA France / Marine" of N-1. A peril of N without N-1 peril: no YoY for it (information
   message). A peril of N-1 without N peril: listed in the run report.
@@ -79,6 +89,13 @@ A custom LoB that stays custom takes its new table at step 6.
 * **Amount unit**: N-1 amounts converted to the unit of N (Units, Thousands, Millions).
 * **Currency**: must be the same in N-1 and N; otherwise no YoY for the peril (error YOY-CURRENCY,
   no conversion rate in the model).
+* **Problems with N-1** (phase Y1): they never block or change the N run. Codes YOY-FOLDER,
+  YOY-PREVIOUS-INPUTS, YOY-PERIL-MATCH, YOY-MAPPING, YOY-CURRENCY (errors: no YoY for the peril or
+  the run, exit code 1, every error and its reason repeated at the end of the log) and
+  YOY-TARGET-YEAR (warning; the target year only names the files), in `input_checks.csv`; the
+  issues of the N-1 perils are listed as `previous year/<folder>`. A previous year folder inside the
+  N input folder is not read as N perils. The N-1 run settings come from the Run sheet of its
+  `parameters.xlsx`.
 
 ## 5. Computation
 
@@ -149,12 +166,12 @@ Outputs:
 * One-off study of the order effect (decision of 2026-12-22, at the end, not in the run):
   steps run in reverse order on the sample folder and the real inputs, documented.
 
-## 9. Test list (to be written, phases Y1 to Y5)
+## 9. Test list (phases Y1 to Y5; YOY-001 to YOY-008 written in phase Y1)
 
 | ID | Purpose |
 |---|---|
 | YOY-001 | The previous year folder is read in the current format |
-| YOY-002 | The previous year folder is read in the R legacy format |
+| YOY-002 | An R input folder converted once to the current format serves as previous year; unconverted: refused |
 | YOY-003 | Missing or unreadable previous year folder: clear message, the N run goes on |
 | YOY-004 | Perils matched by entity and peril; N peril without N-1, N-1 peril without N reported |
 | YOY-005 | LoBs matched by name; renamed LoBs through the mapping file |

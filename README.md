@@ -44,6 +44,7 @@ py_multiline_migration/
 │   ├── model.py             # data model of the inputs
 │   ├── issues.py            # collection of input problems
 │   ├── legacy.py            # conversion of legacy (R) input folders
+│   ├── yoy_inputs.py        # year-on-year analysis: inputs of the previous year (docs/yoy.md)
 │   └── logs.py              # console + run.log logging
 ├── tests/                   # traceable tests (see docs/testing.md)
 │   ├── evidence.py          # documented test case recording numerical evidence
@@ -98,7 +99,8 @@ inputs/
     ├── Multiline_severity_correlation_matrix.csv
     ├── Multiline_loss_scenarios.csv      LoBName, Threshold, RP1, Loss_RP1, RP2, Loss_RP2, Limit
     ├── Distributions_LoB.csv             LoBName, Distribution (scenario LoBs)
-    └── Multiline_loss_custom.csv         Percentile + one column per custom LoB
+    ├── Multiline_loss_custom.csv         Percentile + one column per custom LoB
+    └── LoB_mapping_previous_year.csv     optional, year-on-year: LoB_previous_year, LoB (renamed LoBs)
 ```
 
 - **CSV format detected automatically**: English (`,` and `.`), French (`;` and `,`),
@@ -128,6 +130,17 @@ inputs/
   (as the example of the R tool) can be run as it is: the peril is named after the folder.
   Convert a legacy folder once with
   `python tools/convert_legacy_inputs.py <legacy_folder> <new_folder>`.
+- **Previous year (year-on-year analysis, in development, docs/yoy.md)**: the cell
+  "Previous year input folder" of the Run sheet gives the input folder of the previous year
+  (current format, e.g. the `inputs_snapshot` of the previous run; absolute or relative to the
+  input folder; the last R input folder is converted once with `tools/convert_legacy_inputs.py`). Its perils are matched with those of N by entity and peril
+  (the zone decides between several), whatever their folder names; the LoBs by name, a LoB
+  renamed between the two years being listed in `LoB_mapping_previous_year.csv` of the N peril
+  folder (one row per renamed LoB; a split or a merge of LoBs is not handled). The previous
+  year amounts are converted to the amount unit of N; the currency must be the same. A problem
+  with the previous year never stops or changes the N run: the peril then has no
+  year-on-year analysis and the run ends with exit code 1. A previous year folder inside the
+  input folder is not read as perils of N.
 
 ### Parameter workbook `parameters.xlsx`
 
@@ -142,7 +155,7 @@ always give identical results) and is not a setting.
 | Run | Run | run name, output folder (default: `outputs/` next to the inputs) |
 | | Simulation | simulated years (1,000,000), catfile years (50,000; must divide the simulated years) |
 | | Outputs | plots, full-size catfile (output CSV files: always `,` separator and `.` decimal) |
-| | Year-on-year | previous year input folder (not available yet) |
+| | Year-on-year | previous year input folder (empty: no year-on-year analysis) |
 | Perils | Peril folder | folder of the peril CSV files, relative to the input folder |
 | | Identification | entity, peril, zone, currency, amount unit, target year |
 | | Frequency | annual mean, annual variance (variance > mean: Negative Binomial, otherwise Poisson) |
@@ -167,7 +180,7 @@ but the run ends with exit code 1.
 | `CHK-CUSTOM-TABLE` | custom percentiles from 0 to 1, increasing losses |
 | `CHK-PARAM-MISSING`, `CHK-PARAM-VALUE`, `CHK-FREQUENCY` | peril parameters valid; warning when variance < mean |
 | `CHK-EVENT-IDS`, `CHK-CATFILE-NAME` | event ID range large enough; perils write distinct catfiles |
-| `CHK-RUN-SETTINGS`, `CHK-LEGACY-AOC` | valid run settings; legacy AoC request ignored |
+| `CHK-RUN-SETTINGS`, `CHK-LEGACY-AOC` | valid run settings; legacy `AoC_bool = Yes` not used (the year-on-year analysis is asked for in the Run sheet) |
 | `CHK-RUN-NAME` (warning) | a run name Windows refuses as a folder name (`< > : " / \ | ? *`, trailing dot, CON, NUL...) is corrected |
 | `RUN-PATH-LENGTH` (warning) | an output path is longer than the 259 characters Windows accepts by default: choose a shorter output folder |
 | `RUN-SNAPSHOT` (warning) | the copy of the inputs is incomplete (a file open in another program); the run goes on |
@@ -180,6 +193,20 @@ After the checks, each peril without error is calibrated:
 | `CAL-FIT-FAILED` (error) | the chosen severity law cannot be fitted on the scenarios; the hint lists the laws that can |
 | `CAL-SCENARIO-GAP` (warning) | the fitted law misses a scenario by more than 1 % (Pareto Right Truncated): fitted losses and the laws that reproduce both scenarios |
 | `CAL-BOUNDED-LAW` (warning) | the fitted Generalized Pareto has an upper bound below the PML (shape < 0) |
+
+When a previous year folder is given (year-on-year analysis), its problems never block the N
+run; they are listed in `input_checks.csv` (previous year perils as `previous year/<folder>`):
+
+| Code | Check |
+|---|---|
+| `YOY-FOLDER` (error) | the previous year folder is missing, unreadable, not in the current format (convert it) or holds no peril (warning: it is the input folder itself) |
+| `YOY-PREVIOUS-INPUTS` (error) | a previous year peril has input errors (its errors are listed) |
+| `YOY-PERIL-MATCH` | warning: N peril without previous year peril (new peril), previous year peril without N peril; error: several matches |
+| `YOY-MAPPING` (error) | `LoB_mapping_previous_year.csv`: columns, unknown LoB, LoB mapped twice or onto a kept LoB (split / merge) |
+| `YOY-CURRENCY` (error) | different currency in the two years: no year-on-year analysis for the peril |
+| `YOY-TARGET-YEAR` (warning) | previous year target year not before N (the target year only names the files: a wrong folder?) |
+
+The run ends with the list of the year-on-year errors and their reasons.
 
 Each calibrated peril is then simulated; the log shows, per LoB and scenario return
 period, the simulated loss, the scenario and the 95 % Monte Carlo band:
@@ -252,6 +279,14 @@ outputs of each peril in turn (its simulation is released once written), then wr
 `input_checks.csv`, `summary.xlsx`, the reports and the summary. A report that cannot be
 written is logged as an error and never stops the run. Returns a
 process exit code; errors are logged, never raised to the user.
+
+### `multiline.yoy_inputs`
+Year-on-year analysis, phase Y1 (docs/yoy.md): reads the previous year folder with the
+readers and checks of `multiline.inputs` (current format only: no R-specific code), matches its perils with those of N (entity and
+peril codes, then zone), applies the renames of `LoB_mapping_previous_year.csv`, converts the
+amounts to the unit of N and checks the currency. Returns, per N peril, the previous year
+inputs under the N LoB names with the run settings of the previous year (step 0b). Its
+problems go to their own logs, never to the N perils (tests YOY-001 to YOY-008).
 
 ### `multiline.inputs`
 Reads a peril folder into a `RawPeril` (values as read, invalid ones kept as `None` so that

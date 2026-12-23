@@ -231,8 +231,9 @@ def check_parameters(raw, log):
         log.error("CHK-EVENT-IDS", f"last event ID ({last}) must be greater than the first ({first})", file)
     aoc = raw.legacy_values.get("AoC_bool")
     if isinstance(aoc, str) and aoc.strip().lower() == "yes":
-        log.warning("CHK-LEGACY-AOC", "AoC_bool = Yes is ignored: the year-on-year analysis is not available yet",
-                    "user_choice_parameters.xlsx")
+        log.warning("CHK-LEGACY-AOC", "AoC_bool = Yes is not used: the year-on-year analysis is run when the cell "
+                    "'Previous year input folder' of the Run sheet of parameters.xlsx is filled",
+                    "user_choice_parameters.xlsx", hint="fill this cell with the input folder of the previous year")
 
 
 def check_peril(raw, log):

@@ -80,6 +80,6 @@ The numbers are the same; the files are organised differently.
 
 | Topic | R | Status |
 |---|---|---|
-| Analysis of change (AoC) | 8 steps comparing N-1 and N | post-migration (YoY topic); a legacy `AoC_bool = Yes` is reported and ignored (CHK-LEGACY-AOC) |
+| Analysis of change (AoC) | 8 steps comparing N-1 and N, N-1 inputs copied into AoC step folders | year-on-year analysis in development (docs/yoy.md): N-1 input folder given in the Run sheet (current format; the last R folder converted once with tools/convert_legacy_inputs.py), read and matched in phase Y1; a legacy `AoC_bool = Yes` is not used and points to the Run sheet (CHK-LEGACY-AOC) |
 | Decision Helper (`severity choice/`) | separate tool fitting the laws without the simulation | post-migration; every run already fits the 4 laws and shows them in `fitting_errors.csv` and the calibration charts of `report.html` |
 | Dead code of the R tool | functions never called | not ported (listed as "Dropped (dead code)" in the R coverage of each phase) |

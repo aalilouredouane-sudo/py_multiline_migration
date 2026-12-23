@@ -274,12 +274,6 @@ def read_run_settings(inputs_dir, log, workbook=None):
             hint="e.g. 1,000,000 simulated years and 50,000 catfile years",
         )
         return None
-    if settings.previous_year_inputs is not None:
-        log.warning(
-            "CHK-RUN-SETTINGS",
-            "the year-on-year analysis is not available yet: the previous year input folder is ignored",
-            file,
-        )
     return settings
 
 

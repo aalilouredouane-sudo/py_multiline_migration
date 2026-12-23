@@ -128,7 +128,7 @@ class RunSettings:
     catfile_years: int = 50_000
     plots: bool = True
     full_size_catfile: bool = False
-    previous_year_inputs: Path = None    # year-on-year analysis (not available yet)
+    previous_year_inputs: Path = None    # input folder of the previous year (year-on-year analysis)
     source: str = "defaults"             # "parameters.xlsx" or "defaults"
 
 

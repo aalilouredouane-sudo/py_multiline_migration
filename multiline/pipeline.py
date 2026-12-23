@@ -30,6 +30,7 @@ from multiline.report_excel import write_excel_report
 from multiline.report_html import write_html_report
 from multiline.simulation import TOTAL, check_backtest, describe_backtest, scenario_backtest, simulate_peril
 from multiline.logs import close_logging, get_logger, setup_logging
+from multiline.yoy_inputs import PREVIOUS_YEAR, load_previous_year
 
 SNAPSHOT_DIR = "inputs_snapshot"
 CHECKS_FILE = "input_checks.csv"
@@ -118,15 +119,66 @@ def snapshot_inputs(inputs_dir, output_dir):
     shutil.copytree(inputs_dir, output_dir / SNAPSHOT_DIR, ignore=ignore)
 
 
-def write_issues(path, run_log, perils):
+def write_issues(path, run_log, perils, previous_year=None):
+    """input_checks.csv: run issues, peril issues, then the year-on-year issues (previous_year:
+    PreviousYearInputs or None): of the run, of each N peril, of each previous year peril."""
+    rows = [("(run)", run_log)] + [(name, log) for name, (_, log) in perils.items()]
+    if previous_year is not None:
+        rows.append(("(run)", previous_year.run_log))
+        rows += list(previous_year.logs.items())
+        rows += [(f"{PREVIOUS_YEAR}/{name}", log) for name, (_, log) in previous_year.previous.items()]
     with open(path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(["peril", "severity", "code", "file", "location", "message", "hint"])
-        for issue in run_log.issues:
-            writer.writerow(["(run)", issue.severity, issue.code, issue.file, issue.location, issue.message, issue.hint])
-        for name, (_, log) in perils.items():
+        for name, log in rows:
             for issue in log.issues:
                 writer.writerow([name, issue.severity, issue.code, issue.file, issue.location, issue.message, issue.hint])
+
+
+def nested_previous_year(inputs_dir, settings):
+    """The previous year folder when it lies inside the input folder (its perils are not N perils)."""
+    folder = settings.previous_year_inputs if settings else None
+    if folder is None:
+        return None
+    folder, inputs_dir = Path(folder).resolve(), Path(inputs_dir).resolve()
+    return folder if inputs_dir in folder.parents else None
+
+
+def yoy_failures(previous_year):
+    """(where, issue) of every year-on-year error, for the summary at the end of the run: the reason
+    why the year-on-year analysis of a peril (or of the whole run) could not be done."""
+    failures = [("year-on-year", issue) for issue in previous_year.run_log.errors]
+    failures += [(name, issue) for name, log in previous_year.logs.items() for issue in log.errors
+                 if not (issue.code == "YOY-FOLDER" and previous_year.run_log.codes("ERROR") >= {"YOY-FOLDER"})]
+    return failures
+
+
+def read_previous_year(settings, perils, inputs_dir, logger):
+    """Read and match the previous year inputs (year-on-year analysis); None without previous year folder."""
+    if settings.previous_year_inputs is None:
+        return None
+    logger.info("")
+    logger.info(f"Reading the previous year folder (year-on-year analysis): {settings.previous_year_inputs}")
+    previous_year = load_previous_year(settings, perils, inputs_dir)
+    log_issues(logger, "year-on-year", previous_year.run_log)
+    for name, (peril, log) in previous_year.previous.items():
+        status = "read" if peril is not None else "ERROR"
+        logger.info(f"- {PREVIOUS_YEAR}/{name}: {status} ({len(log.errors)} error(s), {len(log.warnings)} warning(s))")
+        for issue in log.errors:
+            logger.error(f"  {PREVIOUS_YEAR}/{name}: {issue.describe()}")
+    for name, log in previous_year.logs.items():
+        matched = previous_year.perils.get(name)
+        if matched is not None:
+            detail = f"previous year peril {matched.name}"
+            if matched.renamed:
+                detail += f", {len(matched.renamed)} renamed LoB(s)"
+            if matched.unit_factor != 1:
+                detail += f", amounts x {matched.unit_factor:g} (unit of N)"
+            logger.info(f"- {name}: {detail}")
+        else:
+            logger.info(f"- {name}: no year-on-year analysis")
+        log_issues(logger, name, log)
+    return previous_year
 
 
 def log_issues(logger, title, log):
@@ -370,6 +422,11 @@ def _run(inputs_dir, output_dir, workers=None):
                 f"{settings.catfile_years:,} catfile years, seed {SIMULATION_SEED} (fixed)")
 
     peril_dirs = find_peril_dirs(inputs_dir)
+    nested = nested_previous_year(inputs_dir, settings)
+    if nested is not None:
+        peril_dirs = [folder for folder in peril_dirs if nested not in Path(folder).resolve().parents
+                      and Path(folder).resolve() != nested]
+        logger.info(f"Previous year folder inside the input folder: its perils are not perils of N ({nested})")
     if not peril_dirs:
         log_issues(logger, "parameters", run_log)
         logger.error(f"No peril folder found in {inputs_dir} (a peril folder holds {MISS_FACTORS_FILE})")
@@ -392,6 +449,7 @@ def _run(inputs_dir, output_dir, workers=None):
         detail = f"{len(peril.lobs)} LoB(s), {peril.input_format} format" if peril else "skipped"
         logger.info(f"- {name}: {status} ({detail}, {len(log.errors)} error(s), {len(log.warnings)} warning(s))")
         log_issues(logger, name, log)
+    previous_year = read_previous_year(settings, perils, inputs_dir, logger)
 
     calibrations = {}
     checked = [name for name, (peril, log) in perils.items() if peril_status(peril, log) != "ERROR"]
@@ -418,7 +476,7 @@ def _run(inputs_dir, output_dir, workers=None):
                     f"catfile years for {len(ready)} peril(s)")
     if ready:
         details.update(simulate_perils(ready, perils, calibrations, settings, output_dir, logger, workers))
-    write_issues(output_dir / CHECKS_FILE, run_log, perils)
+    write_issues(output_dir / CHECKS_FILE, run_log, perils, previous_year)
     try:
         write_summary(output_dir / SUMMARY_FILE, run_log, perils, details)
     except OSError as error:
@@ -439,4 +497,10 @@ def _run(inputs_dir, output_dir, workers=None):
         logger.error(f"{len(failed)} peril(s) with errors were skipped: {', '.join(failed)}")
     if run_log.has_errors:
         logger.error(f"{len(run_log.errors)} error(s) in parameters.xlsx: see above or in {CHECKS_FILE}")
-    return 1 if failed or run_log.has_errors else 0
+    yoy_failed = previous_year is not None and previous_year.has_errors
+    if yoy_failed:
+        logger.error(f"Year-on-year analysis: {len(yoy_failures(previous_year))} problem(s), the results of N are "
+                     f"not affected (details in {CHECKS_FILE}):")
+        for where, issue in yoy_failures(previous_year):
+            logger.error(f"  {where}: [{issue.code}] {issue.message}" + (f" -> {issue.hint}" if issue.hint else ""))
+    return 1 if failed or run_log.has_errors or yoy_failed else 0

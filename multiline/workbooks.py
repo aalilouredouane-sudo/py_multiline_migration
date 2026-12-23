@@ -106,7 +106,7 @@ RUN_SETTING_SPECS = (
                   "Also write the catfile of all simulated years (large file).",
                   choices=dict(zip(YES_NO, YES_NO)), default="No"),
     ParameterSpec("previous_year_inputs", "YEAR-ON-YEAR", "Previous year input folder", "path",
-                  "Input folder of the previous year (year-on-year analysis, not available yet).",
+                  "Input folder of the previous year: empty = no year-on-year analysis.",
                   required=False),
 )
 

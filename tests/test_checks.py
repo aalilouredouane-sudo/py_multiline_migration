@@ -421,15 +421,16 @@ class ChecksTest(TraceableTestCase):
         self.expect(log, "CHK-EVENT-IDS", text="too small")
 
     def test_legacy_aoc_request(self):
-        """[CHK-021] A legacy AoC request is reported as ignored
+        """[CHK-021] A legacy AoC request is reported as not used
 
-        Purpose: the year-on-year analysis replaces the R AoC in a later phase; users asking for
-            it must be told it was not run.
-        Source: legacy user_choice variable AoC_bool; migration decision (YoY in phase 2).
-        Expected: CHK-LEGACY-AOC warning, no error.
+        Purpose: the year-on-year analysis replaces the R AoC and is asked for in parameters.xlsx;
+            users asking for the AoC in user_choice must be told where to ask for it.
+        Source: legacy user_choice variable AoC_bool; docs/yoy.md (previous year folder in the
+            Run sheet).
+        Expected: CHK-LEGACY-AOC warning naming the cell 'Previous year input folder', no error.
         """
         _, log = self.issues(legacy=True, legacy_extra={"AoC_bool": "Yes"})
-        self.expect(log, "CHK-LEGACY-AOC", severity="WARNING")
+        self.expect(log, "CHK-LEGACY-AOC", severity="WARNING", text="Previous year input folder")
         self.check_equal("errors", log.errors, [])
 
     def test_catfile_names_must_differ(self):
