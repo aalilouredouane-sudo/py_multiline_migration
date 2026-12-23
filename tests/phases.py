@@ -433,7 +433,7 @@ PHASES = [
         "r_coverage": [
             ("1-datatreatment.R", "lines 16-60 and 155-330: copy and reading of the N-1 inputs of the AoC (AoC step folders)",
              "yoy_inputs.load_previous_year", "Replaced",
-             "folder given in parameters.xlsx, current or legacy format, perils matched by entity and peril, "
+             "folder given in parameters.xlsx, current format only, perils matched by entity and peril, "
              "renamed LoBs, unit conversion, currency check", "YOY-001..YOY-008"),
             ("0-fit_scenarios.R, 0-fit_custom.R, 0-random_loss_generator.R, 0-create_output.R",
              "AoC steps 0 to 7: N-1 inputs switched step by step, each step refitted, resimulated (own seed) and "

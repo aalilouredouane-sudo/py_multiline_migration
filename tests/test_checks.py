@@ -6,9 +6,8 @@ import unittest
 from pathlib import Path
 
 from multiline.checks import check_run_inputs
-from multiline.inputs import load_peril, load_perils, read_parameters, read_run_settings
+from multiline.inputs import find_peril_dirs, load_folder, load_peril, read_run_settings
 from multiline.issues import IssueLog
-from multiline.pipeline import find_peril_dirs
 from multiline.workbooks import PERILS_FIRST_ROW, build_parameters_workbook
 from tests.builders import (
     BASE_CUSTOM, BASE_LOBS, BASE_PARAMETERS, default_correlation, modified_lobs, write_peril, write_run_settings,
@@ -503,9 +502,7 @@ class ChecksTest(TraceableTestCase):
             {**row, "folder": "Empty"},            # + 4: folder without CSV
         ])
         run_log = IssueLog()
-        workbook = read_parameters(inputs, run_log)
-        settings = read_run_settings(inputs, run_log, workbook)
-        perils = load_perils(inputs, find_peril_dirs(inputs), settings, workbook, run_log)
+        workbook, settings, perils = load_folder(inputs, run_log)
         first = PERILS_FIRST_ROW
         self.expect(run_log, "CHK-PERIL-ROW", text="without a peril folder", location=f"row {first + 1}")
         self.expect(run_log, "CHK-PERIL-ROW", text=f"already listed in row {first}", location=f"row {first + 2}")

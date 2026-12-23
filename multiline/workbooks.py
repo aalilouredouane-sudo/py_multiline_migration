@@ -395,3 +395,11 @@ def read_parameters_workbook(path):
         return run_values, perils
     finally:
         workbook.close()
+
+
+def read_parameters_values(path):
+    """(run values, [peril rows]) of parameters.xlsx without its empty cells: what
+    build_parameters_workbook takes to write the file again."""
+    run_values, perils = read_parameters_workbook(path)
+    return ({key: value for key, value in run_values.items() if value is not None},
+            [{key: value for key, value in row.items() if value is not None} for _, row in perils])

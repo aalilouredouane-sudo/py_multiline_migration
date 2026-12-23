@@ -1,4 +1,4 @@
-"""Year-on-year analysis, phase Y2: the step engine (docs/yoy.md sections 3 to 7).
+"""Year-on-year analysis: the step engine (docs/yoy.md sections 3 to 7).
 
 Each step starts from the inputs of the previous step and switches one group of inputs from the
 previous year (N-1) to N:
@@ -85,6 +85,8 @@ STEPS = (
 
 # Indicators of each step (docs/yoy.md section 6)
 REPORTED_RETURN_PERIODS = (10, 50, 100, 200, 500)       # total AEP
+INDICATORS = ("mean", "aep_200", "oep_200", "stec")     # figures of each column at each step
+DEFERRED_FROM = "deferred from an earlier step"
 SUM_TOLERANCE = 1e-9                                     # relative, sum of the effects = N - N-1 recomputed
 REPORT_TOLERANCE = 1e-9                                  # relative, published catfile against its stec.csv
 STEP_EVENT_IDS = (1, 2 ** 62)                             # step catfiles are not written: no event ID limit
@@ -133,7 +135,7 @@ class YoyResult:
         return next(result for result in self.steps if result.step.id == step_id)
 
     def effects(self, column="Total_Loss", indicator="stec"):
-        """[(step id, effect)] from 0c on: figure of the step minus that of the previous step."""
+        """[(step id, effect)] of every step but the first: its figure minus that of the step before."""
         return [(after.step.id, after.value(column, indicator) - before.value(column, indicator))
                 for before, after in zip(self.steps, self.steps[1:])]
 
@@ -148,7 +150,6 @@ class State:
     frequency: bool = False              # frequency of N
     correlation: bool = False            # correlations of N
     groups: dict = field(default_factory=dict)   # LoB -> frozenset of LoB groups of N
-    settings_n: bool = False             # run settings of N
     names_n: bool = False                # renamed LoBs simulated under their N names (step 9)
 
     def copy(self):
@@ -311,8 +312,9 @@ def invalid_lobs(peril, cache):
     invalid = {}
     for name, lob in peril.lobs.items():
         problems = lob_problems(lob, frequency)
-        if not problems and cache.lob(lob, frequency).severity is None:
-            fit = cache.lob(lob, frequency).fits.get(lob.severity_law)
+        calibration = None if problems else cache.lob(lob, frequency)
+        if calibration is not None and calibration.severity is None:
+            fit = calibration.fits.get(lob.severity_law)
             problems = [f"the {lob.severity_law.value} law cannot be fitted"
                         + (f" ({fit.message})" if fit is not None and fit.message else "")]
         if problems:
@@ -375,7 +377,7 @@ def read_catfile(path, catfile_years, names=None, factor=1.0):
 
 def check_report(figures, report, names, factor, log):
     """Warning YOY-PUBLISHED when the stec.csv of the previous year run differs from the figures of its
-    catfile (the catfile is used, decision of 2026-12-23)."""
+    catfile (the catfile is used)."""
     try:
         table = pd.read_csv(report)
     except (OSError, ValueError) as error:
@@ -487,6 +489,8 @@ def run_yoy(previous, current, previous_settings, current_settings, current_catf
         reuse = None
         if last and last["years"] == simulated_years and same_simulation_frame(last["inputs"], inputs):
             reuse = (last["result"], unchanged_lobs(last["inputs"], inputs, last["calibration"], calibration))
+        else:
+            last.clear()        # memory: the previous simulation cannot be reused
         result = simulate_peril(inputs, calibration, simulated_years, seed=seed, reuse=reuse)
         catfile = build_catfile(result, catfile_years, *STEP_EVENT_IDS, inputs.catfile_lob_names)
         figures, total_aep, diversification = step_figures(catfile)
@@ -549,7 +553,7 @@ def run_yoy(previous, current, previous_settings, current_settings, current_catf
                 if groups:
                     added_groups[name] = groups
                     candidate.groups[name] = candidate.groups.get(name, frozenset()) | groups
-            deferred_frequency, deferred = False, {}
+            deferred_frequency, deferred = None, {}     # deferred_frequency: {LoB: problems}
             while True:
                 invalid = invalid_lobs(build_inputs(candidate, old, new), cache)
                 if not invalid:
@@ -562,24 +566,24 @@ def run_yoy(previous, current, previous_settings, current_settings, current_catf
                         progress = True
                 if not progress and candidate.frequency and not state.frequency:
                     candidate.frequency = False
-                    deferred_frequency = (True, invalid)
+                    deferred_frequency = invalid
                     progress = True
                 if not progress:
                     raise YoyError(f"step {step.id}: inputs not valid and nothing to defer: " + "; ".join(
                         f"{name}: {', '.join(problems)}" for name, problems in invalid.items()))
-            pending_frequency = bool(deferred_frequency)
+            pending_frequency = deferred_frequency is not None
             if candidate.frequency and not state.frequency:
                 p, q = old.parameters, new.parameters
-                note = "deferred from an earlier step" if step.group != FREQUENCY else ""
+                note = DEFERRED_FROM if step.group != FREQUENCY else ""
                 changes.append(Change(step.id, "", FREQUENCY, (p.frequency_mean, p.frequency_variance),
                                       (q.frequency_mean, q.frequency_variance), note))
-            if deferred_frequency:
-                reasons = "; ".join(f"{name}: {', '.join(problems)}" for name, problems in deferred_frequency[1].items())
+            if pending_frequency:
+                reasons = "; ".join(f"{name}: {', '.join(problems)}" for name, problems in deferred_frequency.items())
                 changes.append(Change(step.id, "", FREQUENCY, None, None, f"deferred to the next step ({reasons})"))
             for name in common:
                 switched = candidate.groups.get(name, frozenset()) - state.groups.get(name, frozenset())
                 for group in [g for g in LOB_GROUPS if g in switched]:
-                    note = f"deferred from an earlier step" if group != step.group else ""
+                    note = DEFERRED_FROM if group != step.group else ""
                     changes.append(Change(step.id, name, group, change_value(old.lobs[name], group),
                                           change_value(new.lobs[name], group), note))
                 if name in deferred:
@@ -590,28 +594,23 @@ def run_yoy(previous, current, previous_settings, current_settings, current_catf
                 else:
                     pending[name] = frozenset()
         computed = any(change.previous is not None or change.current is not None for change in changes)
-        if step.id == "9":
-            if not same_inputs(build_inputs(candidate, old, new), new):
-                raise YoyError("internal check failed: the inputs after step 9 are not those of N")
-            if current_catfile is not None:
-                figures, total_aep, diversification = step_figures(current_catfile)
-                steps.append(StepResult(step, computed, figures, total_aep, diversification, changes,
-                                        current_settings[0], current_catfile.years, inputs=new))
-                if not computed and figures != steps[-2].figures:
-                    log.warning("YOY-CHECK", "step 9 adds nothing but the figures of step 8 differ from those of the "
-                                "N run: the gap is shown as the effect of step 9", hint="please report it to the "
-                                "model owner (internal check)")
-            elif computed:
-                steps.append(compute(step, candidate, changes, settings))
-            else:
-                steps.append(skip(step, changes, simulated_inputs(candidate)))
+        if step.id == "9" and not same_inputs(build_inputs(candidate, old, new), new):
+            raise YoyError("internal check failed: the inputs after step 9 are not those of N")
+        if step.id == "9" and current_catfile is not None:
+            figures, total_aep, diversification = step_figures(current_catfile)
+            steps.append(StepResult(step, computed, figures, total_aep, diversification, changes,
+                                    current_settings[0], current_catfile.years, inputs=new))
+            if not computed and figures != steps[-2].figures:
+                log.warning("YOY-CHECK", "step 9 adds nothing but the figures of step 8 differ from those of the "
+                            "N run: the gap is shown as the effect of step 9", hint="please report it to the "
+                            "model owner (internal check)")
         elif computed:
             steps.append(compute(step, candidate, changes, settings))
         else:
             steps.append(skip(step, changes, simulated_inputs(candidate)))
         state = candidate
     if pending_frequency or any(pending.values()):
-        raise YoyError("internal check failed: switches still deferred after step 7")
+        raise YoyError("internal check failed: switches still deferred after the last step")
     for step in steps:
         for change in step.changes:
             if change.note.startswith("deferred to"):
@@ -631,7 +630,7 @@ def check_sum(result):
     """N-1 recomputed + sum of the effects = N (every column and indicator), up to rounding."""
     first, last = result.steps[0], result.steps[-1]
     for column in last.figures:
-        for indicator in ("mean", "aep_200", "oep_200", "stec"):
+        for indicator in INDICATORS:
             total = first.value(column, indicator) + sum(effect for _, effect in result.effects(column, indicator))
             target = last.value(column, indicator)
             if not math.isclose(total, target, rel_tol=SUM_TOLERANCE, abs_tol=SUM_TOLERANCE * max(abs(target), 1.0)):

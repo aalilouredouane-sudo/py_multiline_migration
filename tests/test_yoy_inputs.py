@@ -1,4 +1,4 @@
-"""Year-on-year analysis, phase Y1: inputs of the previous year (docs/yoy.md)."""
+"""Year-on-year analysis: inputs of the previous year (docs/yoy.md)."""
 
 import csv
 import tempfile
@@ -7,10 +7,9 @@ from pathlib import Path
 
 import numpy as np
 
-from multiline.inputs import load_perils, read_parameters, read_run_settings
-from multiline.issues import IssueLog
+from multiline.inputs import load_folder as read_folder
 from multiline.legacy import convert_legacy_inputs
-from multiline.pipeline import find_peril_dirs, run
+from multiline.pipeline import run
 from multiline.yoy_inputs import MAPPING_FILE, load_previous_year
 from multiline.workbooks import FOLDER_KEY
 from tests.builders import (BASE_CUSTOM, BASE_LOBS, BASE_PARAMETERS, modified_lobs, update_parameters_workbook,
@@ -23,12 +22,10 @@ SMALL_RUN = {"simulated_years": 2_000, "catfile_years": 1_000, "plots": "No"}
 
 def load_folder(folder, previous=None):
     """(settings, perils) of an input folder, as the pipeline reads them; previous: previous year folder."""
-    log = IssueLog()
-    workbook = read_parameters(folder, log)
-    settings = read_run_settings(folder, log, workbook)
+    _, settings, perils = read_folder(folder)
     if previous is not None:
         settings.previous_year_inputs = Path(previous)
-    return settings, load_perils(folder, find_peril_dirs(folder), settings, workbook, log)
+    return settings, perils
 
 
 def write_nested_peril(inputs_dir, folder, parameters=None):

@@ -22,9 +22,8 @@ import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
-from multiline.inputs import load_perils, read_parameters, read_run_settings  # noqa: E402
+from multiline.inputs import find_peril_dirs, load_perils, read_parameters, read_run_settings  # noqa: E402
 from multiline.issues import IssueLog  # noqa: E402
-from multiline.pipeline import find_peril_dirs  # noqa: E402
 from multiline.simulation import TOTAL  # noqa: E402
 from multiline.yoy import STEPS, YoyError, run_yoy  # noqa: E402
 from multiline.yoy_inputs import load_previous_year  # noqa: E402
@@ -32,7 +31,6 @@ from multiline.yoy_inputs import load_previous_year  # noqa: E402
 OUTPUT_ROOT = REPO.parent / f"o_{REPO.name}" / "yoy_validation"
 REVERSE = STEPS[:3] + tuple(reversed(STEPS[3:-1])) + STEPS[-1:]
 INDICATORS = {"stec": "STEC", "mean": "mean annual loss", "aep_200": "AEP 200"}
-NOISY = ("1", "8", "9")
 
 
 def study(inputs_dir, years=None):

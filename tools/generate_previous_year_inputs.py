@@ -40,14 +40,16 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from multiline.calibration import calibrate_peril  # noqa: E402
+from multiline.checks import is_positive_semidefinite  # noqa: E402
 from multiline.frequency import peril_frequency  # noqa: E402
-from multiline.inputs import load_perils, read_parameters, read_run_settings  # noqa: E402
+from multiline.inputs import load_folder  # noqa: E402
 from multiline.issues import IssueLog  # noqa: E402
 from multiline.model import SeverityLaw  # noqa: E402
-from multiline.pipeline import find_peril_dirs  # noqa: E402
-from multiline.workbooks import FOLDER_KEY, PARAMETERS_FILE, build_parameters_workbook, read_parameters_workbook  # noqa: E402,E501
+from multiline.workbooks import FOLDER_KEY, PARAMETERS_FILE, build_parameters_workbook, read_parameters_values, read_parameters_workbook  # noqa: E402,E501
 from multiline.yoy import lob_problems  # noqa: E402
+from multiline.simulation import TOTAL  # noqa: E402
 from multiline.yoy_inputs import MAPPING_FILE  # noqa: E402
+from multiline.yoy_outputs import YOY_CHANGES_FILE, YOY_DIR, YOY_FILE  # noqa: E402
 
 PREVIOUS, CURRENT, MANIFEST, CHECK = "previous", "current", "known_changes.csv", "check_changes.csv"
 MANIFEST_HEADER = ["peril", "kind", "step", "LoB", "item", "N-1 value", "N value"]
@@ -72,7 +74,6 @@ FITTED_LAWS = (SeverityLaw.LOGNORMAL, SeverityLaw.WEIBULL, SeverityLaw.GPD)
 LAW_NAMES = {SeverityLaw.LOGNORMAL: "Lognormale", SeverityLaw.WEIBULL: "Weibull", SeverityLaw.GPD: "Generalized Pareto",
              SeverityLaw.PARETO_RT: "Pareto Right Truncated"}
 FREQUENCY_FACTOR = 1.15        # N = N-1 x 1.15
-PSD_TOLERANCE = -1e-10
 
 
 # ------------------------------------------------------------------------------------ N-1 peril in memory
@@ -107,9 +108,6 @@ class PreviousPeril:
 
     def valid_lob(self, lob):
         return not lob_problems(lob, self.frequency())
-
-    def psd(self, matrix):
-        return float(np.linalg.eigvalsh(matrix.to_numpy(dtype=float)).min()) >= PSD_TOLERANCE
 
 
 def fitted(previous, exclude=()):
@@ -188,7 +186,7 @@ def apply_kind(previous, kind):
             if -1 < new < 1:
                 matrix = previous.correlation.copy()
                 matrix.loc[a, b] = matrix.loc[b, a] = new
-                if previous.psd(matrix):
+                if is_positive_semidefinite(matrix):
                     previous.correlation = matrix
                     previous.record(kind, f"{a} / {b}", new, value)
                     return True
@@ -206,7 +204,7 @@ def apply_kind(previous, kind):
         for rho in (0.8, 0.5, 0.2, 0.0):
             matrix.loc[extra, source] = matrix.loc[source, extra] = rho
             matrix.loc[extra, extra] = 1.0
-            if previous.psd(matrix):
+            if is_positive_semidefinite(matrix):
                 previous.correlation = matrix
                 previous.lobs[extra] = replace(previous.lobs[source], name=extra)
                 previous.order.append(extra)
@@ -272,6 +270,19 @@ def number(value):
     return repr(float(value))
 
 
+def relative_gap(actual, expected):
+    """|actual - expected| relative to expected (absolute below 1)."""
+    return abs(actual - expected) / max(abs(expected), 1.0)
+
+
+def check_new_folder(source, target):
+    """Refuse a target folder that exists, is the N input folder, or contains it or is inside it."""
+    if target.exists():
+        raise SystemExit(f"{target} already exists: choose a new folder (nothing is overwritten).")
+    if target == source or source in target.parents or target in source.parents:
+        raise SystemExit("the new folder must be outside the N input folder (and not contain it)")
+
+
 def write_table(path, header, rows):
     with open(path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
@@ -330,14 +341,9 @@ def plan(role, turn, kinds):
 def generate(source, target, r_compatible=False):
     """Write target/previous, target/current and target/known_changes.csv. Returns the manifest rows."""
     source, target = Path(source).resolve(), Path(target).resolve()
-    if target.exists():
-        raise SystemExit(f"{target} already exists: choose a new folder (nothing is overwritten).")
-    if target == source or source in target.parents or target in source.parents:
-        raise SystemExit("the new folder must be outside the N input folder (and not contain it)")
+    check_new_folder(source, target)
     log = IssueLog()
-    workbook = read_parameters(source, log)
-    settings = read_run_settings(source, log, workbook)
-    perils = load_perils(source, find_peril_dirs(source), settings, workbook, log)
+    workbook, settings, perils = load_folder(source, log)
     bad = [name for name, (peril, peril_log) in perils.items() if peril is None or peril_log.has_errors]
     if log.has_errors or bad:
         raise SystemExit(f"the N folder has errors ({', '.join(bad) or 'parameters.xlsx'}): fix them first")
@@ -368,15 +374,12 @@ def generate(source, target, r_compatible=False):
             write_table(target / CURRENT / name / MAPPING_FILE, ["LoB_previous_year", "LoB"],
                         [[old, new] for old, new in previous.renamed.items()])
         manifest += previous.changes
-    previous_run = {key: value for key, value in run_values.items() if value is not None}
-    previous_run.update(previous_year_inputs=None, previous_year_outputs=None,
-                        run_name=f"{run_values.get('run_name') or 'run'}_previous")
-    build_parameters_workbook(target / PREVIOUS / PARAMETERS_FILE,
-                              {k: v for k, v in previous_run.items() if v is not None}, previous_rows)
-    current_run = {key: value for key, value in run_values.items() if value is not None}
+    previous_run = {key: value for key, value in run_values.items()
+                    if value is not None and key not in ("previous_year_inputs", "previous_year_outputs")}
+    previous_run["run_name"] = f"{run_values.get('run_name') or 'run'}_previous"
+    build_parameters_workbook(target / PREVIOUS / PARAMETERS_FILE, previous_run, previous_rows)
+    current_run, current_rows = read_parameters_values(target / CURRENT / PARAMETERS_FILE)
     current_run["previous_year_inputs"] = f"../{PREVIOUS}"
-    current_rows = [{k: v for k, v in row.items() if v is not None}
-                    for _, row in read_parameters_workbook(target / CURRENT / PARAMETERS_FILE)[1]]
     build_parameters_workbook(target / CURRENT / PARAMETERS_FILE, current_run, current_rows)
     write_table(target / MANIFEST, MANIFEST_HEADER, manifest)
     check_previous(target / PREVIOUS)
@@ -386,9 +389,7 @@ def generate(source, target, r_compatible=False):
 def check_previous(folder):
     """The N-1 folder is read without error and every peril calibrates."""
     log = IssueLog()
-    workbook = read_parameters(folder, log)
-    settings = read_run_settings(folder, log, workbook)
-    perils = load_perils(folder, find_peril_dirs(folder), settings, workbook, log)
+    workbook, settings, perils = load_folder(folder, log)
     problems = [f"{name}: {issue.describe()}" for name, (peril, peril_log) in perils.items()
                 for issue in peril_log.errors]
     problems += [f"{name}: not calibrated" for name, (peril, peril_log) in perils.items()
@@ -419,7 +420,7 @@ def check_changes(manifest_path, output_dir):
     perils = sorted(set(manifest["peril"]) | {path.parent.parent.relative_to(output_dir).as_posix()
                                               for path in Path(output_dir).glob("**/yoy/yoy_changes.csv")})
     for peril in perils:
-        path = Path(output_dir) / peril / "yoy" / "yoy_changes.csv"
+        path = Path(output_dir) / peril / YOY_DIR / YOY_CHANGES_FILE
         if not path.is_file():
             results.append([peril, "", "", "", "DIFFERENCE", "no yoy_changes.csv (analysis not done)"])
             continue
@@ -441,7 +442,7 @@ def check_changes(manifest_path, output_dir):
                 results.append([peril, step, lob, item, "DIFFERENCE", "change found but not made"])
         if not wanted and not seen:
             results.append([peril, "", "", "", "OK", "no change made, none found"])
-        results.append(method_effect(peril, Path(output_dir) / peril / "yoy" / "yoy.csv"))
+        results.append(method_effect(peril, Path(output_dir) / peril / YOY_DIR / YOY_FILE))
     return results
 
 
@@ -455,10 +456,10 @@ def method_effect(peril, path):
     if not path.is_file():
         return [peril, "", "", item, "DIFFERENCE", "no yoy.csv"]
     table = pd.read_csv(path, dtype={"step": str})
-    table = table[table["column"] == "Total_Loss"].set_index("step")
+    table = table[table["column"] == TOTAL].set_index("step")
     if "0a" not in table.index:
         return [peril, "", "", item, "DIFFERENCE", "no published figures (step 0a)"]
-    gaps = {name: abs(table.loc["0b", name] - table.loc["0a", name]) / max(abs(table.loc["0a", name]), 1.0)
+    gaps = {name: relative_gap(table.loc["0b", name], table.loc["0a", name])
             for name in ("mean annual loss", "AEP 200", "OEP 200", "STEC")}
     largest = max(gaps.values())
     return [peril, "", "", item, "OK" if largest <= METHOD_TOLERANCE else "DIFFERENCE",
@@ -468,17 +469,14 @@ def method_effect(peril, path):
 def run_and_check(target, workers=None):
     """Run the previous year, then the current year with its year-on-year analysis; check the changes."""
     from multiline.pipeline import run
-    from multiline.workbooks import read_parameters_workbook as read_workbook
     target = Path(target)
     outputs = target / "outputs"
     code = run(target / PREVIOUS, output_dir=outputs / PREVIOUS, workers=workers)
     if code != 0:
         print(f"previous year run: exit code {code}")
-    run_values, rows = read_workbook(target / CURRENT / PARAMETERS_FILE)
-    run_values = {k: v for k, v in run_values.items() if v is not None}
+    run_values, rows = read_parameters_values(target / CURRENT / PARAMETERS_FILE)
     run_values["previous_year_outputs"] = str(outputs / PREVIOUS)
-    build_parameters_workbook(target / CURRENT / PARAMETERS_FILE, run_values,
-                              [{k: v for k, v in row.items() if v is not None} for _, row in rows])
+    build_parameters_workbook(target / CURRENT / PARAMETERS_FILE, run_values, rows)
     code = run(target / CURRENT, output_dir=outputs / CURRENT, workers=workers)
     if code != 0:
         print(f"current year run: exit code {code}")

@@ -326,7 +326,7 @@ def _yoy_sheet(ws, report):
     sheet.band(f"YEAR-ON-YEAR ANALYSIS - previous year {yoy.get('previous') or 'not matched'} to N")
     steps = yoy["steps"]
     if not steps:
-        sheet.note("No year-on-year analysis for this peril: see the problems below and checks.csv.")
+        sheet.note("No year-on-year analysis for this peril: see the problems below and input_checks.csv.")
     else:
         sheet.title(f"Waterfall of the total STEC ({unit})")
         rows = waterfall_rows(yoy["waterfall"])

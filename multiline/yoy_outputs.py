@@ -1,4 +1,4 @@
-"""Year-on-year analysis, phase Y4: the outputs of the steps (docs/yoy.md section 6).
+"""Year-on-year analysis: the outputs of the steps (docs/yoy.md section 6).
 
 * <peril>/yoy/yoy.csv: one row per step and column (total, LoBs): figures and effects;
 * <peril>/yoy/yoy_changes.csv: what changed at each step, LoB by LoB, N-1 and N values;
@@ -13,13 +13,12 @@ import math
 
 from multiline.outputs import r_number, write_csv
 from multiline.simulation import TOTAL
-from multiline.yoy import PUBLISHED, REPORTED_RETURN_PERIODS
+from multiline.yoy import INDICATORS, PUBLISHED, REPORTED_RETURN_PERIODS, STEPS
 
 YOY_DIR = "yoy"
 YOY_FILE = "yoy.csv"
 YOY_CHANGES_FILE = "yoy_changes.csv"
 
-INDICATORS = ("mean", "aep_200", "oep_200", "stec")
 INDICATOR_NAMES = {"mean": "mean annual loss", "aep_200": "AEP 200", "oep_200": "OEP 200", "stec": "STEC"}
 
 # Steps whose LoB figures carry Monte Carlo noise: removing, adding or re-correlating LoBs changes the
@@ -179,3 +178,31 @@ def yoy_report(result):
         "computed": [step.step.id for step in result.steps if step.computed],
         "notes": [NOTES["noise"], NOTES["frequency"]] + ([NOTES["method"]] if published else []) + [NOTES["deferred"]],
     }
+
+
+def yoy_summary_rows(perils, details, previous_year):
+    """Rows of the YoY sheet of summary.xlsx: one per peril with a previous year, total STEC of N-1
+    published, method effect, effect of each step, N; status of the analysis."""
+    rows = []
+    for name in perils:
+        if name not in previous_year.logs:
+            continue
+        log = previous_year.logs[name]
+        result = details.get(name, {}).get("yoy")
+        matched = previous_year.perils.get(name)
+        row = {"peril": name, "previous year peril": matched.name if matched else None,
+               "status": "ERROR" if log.has_errors else "WARNING" if log.warnings else "OK"}
+        if result is not None:
+            first = result.steps[0]
+            row["N-1 published STEC"] = first.value(TOTAL, "stec") if first.step is PUBLISHED else None
+            for step_id, effect in result.effects():
+                row["method effect" if step_id == "0b" else f"step {step_id}"] = effect
+            row["N-1 recomputed STEC"] = result.step("0b").value(TOTAL, "stec")
+            row["N STEC"] = result.steps[-1].value(TOTAL, "stec")
+            row["steps computed"] = " ".join(step.step.id for step in result.steps if step.computed)
+            row["seconds"] = round(result.seconds, 3)
+        row["problems"] = "; ".join(f"[{issue.code}] {issue.message}" for issue in log.issues) or None
+        rows.append(row)
+    columns = (["peril", "previous year peril", "status", "N-1 published STEC", "method effect", "N-1 recomputed STEC"]
+               + [f"step {step.id}" for step in STEPS[1:]] + ["N STEC", "steps computed", "seconds", "problems"])
+    return rows, columns

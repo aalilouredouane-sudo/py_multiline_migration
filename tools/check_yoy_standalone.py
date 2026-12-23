@@ -30,18 +30,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from multiline.checks import catfile_name  # noqa: E402
-from multiline.inputs import load_perils, read_parameters, read_run_settings  # noqa: E402
+from multiline.inputs import load_folder  # noqa: E402
 from multiline.issues import IssueLog  # noqa: E402
 from multiline.outputs import CATFILE_DIR  # noqa: E402
-from multiline.pipeline import find_peril_dirs, run  # noqa: E402
-from multiline.workbooks import FOLDER_KEY, PARAMETERS_FILE, build_parameters_workbook, read_parameters_workbook  # noqa: E402,E501
-from multiline.yoy import YoyError, read_catfile, run_yoy, step_figures  # noqa: E402
+from multiline.pipeline import run  # noqa: E402
+from multiline.workbooks import FOLDER_KEY, PARAMETERS_FILE, build_parameters_workbook, read_parameters_values  # noqa: E402,E501
+from multiline.simulation import TOTAL  # noqa: E402
+from multiline.yoy import INDICATORS, YoyError, read_catfile, run_yoy, step_figures  # noqa: E402
 from multiline.yoy_inputs import load_previous_year  # noqa: E402
-from generate_previous_year_inputs import write_peril_files, write_table  # noqa: E402
+from generate_previous_year_inputs import check_new_folder, relative_gap, write_peril_files, write_table  # noqa: E402
 
 STATES, OUTPUTS, CHECK = "states", "outputs", "standalone_check.csv"
 CHECK_HEADER = ["peril", "step", "column", "indicator", "step figure", "standalone figure", "relative gap", "status"]
-INDICATORS = ("mean", "aep_200", "oep_200", "stec")
 TOLERANCE = 1e-9            # relative; the catfile file keeps 15 significant digits
 
 
@@ -49,9 +49,7 @@ def year_on_year(source):
     """({peril: YoyResult}, {peril: {N-1 name: N name} of the renamed LoBs}, {peril: problem}) of the N
     folder, computed as in a run."""
     log = IssueLog()
-    workbook = read_parameters(source, log)
-    settings = read_run_settings(source, log, workbook)
-    perils = load_perils(source, find_peril_dirs(source), settings, workbook, log)
+    workbook, settings, perils = load_folder(source, log)
     if log.has_errors or any(peril is None or peril_log.has_errors for peril, peril_log in perils.values()):
         raise SystemExit("the N folder has errors: run it first and fix them")
     previous_year = load_previous_year(settings, perils, source)
@@ -74,8 +72,8 @@ def year_on_year(source):
 
 def write_states(source, target, results):
     """Write one input folder per computed step: {step id: [peril names]}."""
-    run_values, rows = read_parameters_workbook(source / PARAMETERS_FILE)
-    rows = {row[FOLDER_KEY]: row for _, row in rows}
+    run_values, rows = read_parameters_values(source / PARAMETERS_FILE)
+    rows = {row[FOLDER_KEY]: row for row in rows}
     folders = {}
     for name, result in results.items():
         for step in result.steps:
@@ -87,7 +85,7 @@ def write_states(source, target, results):
             order = inputs.catfile_lob_names
             write_peril_files(target / STATES / step.step.id / name, inputs.lobs, order, inputs.correlation,
                               name=name)
-            row = {k: v for k, v in rows[name].items() if v is not None}
+            row = dict(rows[name])
             row.update(frequency_mean=inputs.parameters.frequency_mean,
                        frequency_variance=inputs.parameters.frequency_variance)
             folders.setdefault(("rows",) + key, []).append(row)
@@ -98,7 +96,7 @@ def write_states(source, target, results):
         step_id, simulated_years, catfile_years = key
         if step_id in written:
             raise SystemExit(f"step {step_id}: perils with different run settings (not handled)")
-        values = {k: v for k, v in run_values.items() if v is not None}
+        values = dict(run_values)
         values.pop("previous_year_inputs", None)
         values.pop("previous_year_outputs", None)
         values.update(run_name=f"state_{step_id}", simulated_years=simulated_years, catfile_years=catfile_years,
@@ -123,13 +121,13 @@ def compare(name, step, catfile_path, renamed):
         for indicator in INDICATORS:
             expected = step.figures[column][indicator]
             actual = figures.get(column, {}).get(indicator, math.nan)
-            gap = abs(actual - expected) / max(abs(expected), 1.0)
+            gap = relative_gap(actual, expected)
             rows.append([name, step.step.id, column, indicator, expected, actual, gap,
                          "OK" if gap <= TOLERANCE else "DIFFERENCE"])
     for period, expected in step.total_aep.items():
         actual = total_aep.get(period, math.nan)
-        gap = abs(actual - expected) / max(abs(expected), 1.0)
-        rows.append([name, step.step.id, "Total_Loss", f"aep_{period}", expected, actual, gap,
+        gap = relative_gap(actual, expected)
+        rows.append([name, step.step.id, TOTAL, f"aep_{period}", expected, actual, gap,
                      "OK" if gap <= TOLERANCE else "DIFFERENCE"])
     return rows
 
@@ -137,10 +135,7 @@ def compare(name, step, catfile_path, renamed):
 def check_standalone(source, target, workers=None):
     """Write and run the step folders, compare. Returns the exit code (0: every figure matches)."""
     source, target = Path(source).resolve(), Path(target).resolve()
-    if target.exists():
-        raise SystemExit(f"{target} already exists: choose a new folder (nothing is overwritten).")
-    if target == source or source in target.parents or target in source.parents:
-        raise SystemExit("the new folder must be outside the N input folder (and not contain it)")
+    check_new_folder(source, target)
     results, renamed, problems = year_on_year(source)
     target.mkdir(parents=True)
     written = write_states(source, target, results)

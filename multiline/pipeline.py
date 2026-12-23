@@ -3,7 +3,8 @@ downsize them, and write the outputs.
 
 A peril with an input error, whose chosen severity law cannot be fitted, or whose catfile
 cannot be written, is reported and skipped; the other perils go on. The perils are
-simulated one at a time and their simulation is released once its outputs are written.
+simulated in parallel (one worker process per peril, as many as the processors and the memory
+allow) and the simulation of a peril is released once its outputs are written.
 """
 
 import csv
@@ -19,8 +20,8 @@ from pathlib import Path
 from multiline import __version__
 from multiline.calibration import calibrate_peril, describe_lob
 from multiline.checks import catfile_name as checks_catfile_name, peril_status
-from multiline.inputs import (LEGACY_USER_CHOICE, MISS_FACTORS_FILE, load_perils, read_parameters, read_run_settings,
-                              folder_key, safe_folder_name)
+from multiline.inputs import (MISS_FACTORS_FILE, find_peril_dirs, folder_key, load_perils, read_parameters,
+                              read_run_settings, safe_folder_name)
 from multiline.issues import IssueLog
 from multiline.model import SIMULATION_SEED
 from multiline.downsizing import CatfileError, build_catfile
@@ -33,32 +34,13 @@ from multiline.simulation import TOTAL, check_backtest, describe_backtest, scena
 from multiline.logs import close_logging, get_logger, setup_logging
 from multiline.yoy import YoyError, run_yoy
 from multiline.yoy_inputs import PREVIOUS_YEAR, load_previous_year
-from multiline.yoy_outputs import YOY_DIR, write_yoy
+from multiline.yoy_outputs import YOY_DIR, display_text, write_yoy, yoy_summary_rows
 
 CHECKS_FILE = "input_checks.csv"
 REPORT_FILE = "report.html"
 ENTITY_REPORTS_DIR = "reports"           # one report.html per entity (runs of several entities)
 EXCEL_REPORT_FILE = "result_report.xlsx"
 WINDOWS_MAX_PATH = 259     # longest file path Windows accepts by default (260 with the terminating null)
-
-
-def find_peril_dirs(inputs_dir):
-    """Return the peril folders found anywhere under inputs_dir, sorted by path.
-
-    A peril folder holds Multiline_miss_factors.csv (or, legacy format, the file
-    user_choice/user_choice_parameters.xlsx).
-    """
-    inputs_dir = Path(inputs_dir)
-    markers = [*inputs_dir.rglob(MISS_FACTORS_FILE), *inputs_dir.rglob(LEGACY_USER_CHOICE.name)]
-    peril_dirs = set()
-    for marker in markers:
-        if SNAPSHOT_DIR in marker.relative_to(inputs_dir).parts:
-            continue
-        if marker.name == MISS_FACTORS_FILE:
-            peril_dirs.add(marker.parent)
-        elif marker.parent.name == LEGACY_USER_CHOICE.parent.name:
-            peril_dirs.add(marker.parent.parent)
-    return sorted(peril_dirs)
 
 
 def resolve_output_dir(inputs_dir, settings, now=None):
@@ -239,7 +221,7 @@ def simulate_and_write(name, peril, calibration, settings, output_dir, log, logg
     return details
 
 
-def year_on_year(name, previous, peril, settings, catfile, logger, folder=None):
+def year_on_year(name, previous, peril, settings, catfile, logger, folder):
     """Year-on-year steps of one peril, after its N run: (YoyResult or None, IssueLog). The step
     tables are written to folder/yoy (folder: output folder of the peril)."""
     yoy_log = IssueLog()
@@ -267,16 +249,12 @@ def year_on_year(name, previous, peril, settings, catfile, logger, folder=None):
                 what += f"; +{len(step.changes) - 3} more"
             logger.info(f"      {step.step.id:<3}{step.step.name:<16}{value:>18,.0f}{effect}" + (f"  {what}" if what else ""))
             before = value
-        if folder is not None:
-            try:
-                logger.info(f"    year-on-year outputs: {write_yoy(folder, yoy)}")
-            except OSError as error:
-                yoy_log.error("YOY-WRITE", f"year-on-year tables not written: {error}", str(folder / YOY_DIR),
-                              hint="close the files open in another program and check the free disk space")
-    for issue in yoy_log.errors:
-        logger.error(f"  {name}: year-on-year: {issue.describe()}")
-    for issue in yoy_log.warnings:
-        logger.warning(f"  {name}: year-on-year: {issue.describe()}")
+        try:
+            logger.info(f"    year-on-year outputs: {write_yoy(folder, yoy)}")
+        except OSError as error:
+            yoy_log.error("YOY-WRITE", f"year-on-year tables not written: {error}", str(folder / YOY_DIR),
+                          hint="close the files open in another program and check the free disk space")
+    log_issues(logger, f"{name}: year-on-year", yoy_log)
     return yoy, yoy_log
 
 
@@ -289,15 +267,8 @@ def describe_change(change):
         return f"{change.item}: {change.lob}"
     if change.item == "published figures":
         return f"catfile {Path(change.previous).name}"
-
-    def text(value):
-        if isinstance(value, float):
-            return f"{value:,.0f}" if abs(value) >= 1000 else f"{value:g}"
-        if isinstance(value, tuple):
-            return "/".join(text(v) for v in value)
-        return str(value)
     note = f" ({change.note})" if change.note else ""
-    return f"{where}{change.item} {text(change.previous)} -> {text(change.current)}{note}"
+    return f"{where}{change.item} {display_text(change.previous)} -> {display_text(change.current)}{note}"
 
 
 # ------------------------------------------------------------------------------------ perils in parallel
@@ -357,7 +328,7 @@ def physical_memory():
 def peril_memory(peril, settings, yoy=False):
     """Rough peak memory of one peril run: event losses (a few copies) and annual AEP / OEP samples;
     x 1.5 with a year-on-year analysis (the simulation of the previous step is kept while a step is
-    simulated: +50 % measured on the sample folder, 2026-12-23)."""
+    simulated: +50 % measured on the sample folder)."""
     columns = len(peril.lobs) + 1
     events = settings.simulated_years * max(peril.parameters.frequency_mean, 0.0)
     return (YOY_MEMORY_FACTOR if yoy else 1) * BYTES_PER_VALUE * (4 * events * columns
@@ -398,7 +369,8 @@ def simulate_perils(names, perils, calibrations, settings, output_dir, logger, w
                     results[name] = futures[name].result()
                     _replay(name, results[name], perils, logger)
         except BrokenProcessPool:
-            logger.warning("  the parallel simulation stopped (not enough memory?): the remaining perils are "
+            logger.debug("Worker process stopped", exc_info=True)
+            logger.warning("  a worker process stopped (not enough memory?): the remaining perils are "
                            "simulated one at a time")
     for name in names:
         if name not in results:
@@ -458,17 +430,13 @@ def peril_entity(name, peril, workbook):
     return str(entity).strip() or None if entity is not None else None
 
 
-def entity_of(report):
-    return report.get("entity") or (report.get("inputs") or {}).get("entity")
-
-
 def write_entity_reports(output_dir, run_report, logger):
     """reports/<entity>.html: the run report restricted to the perils of one entity (with the run
     issues), when the run has perils of several entities; each entity gets a lighter file of its own.
-    A peril whose entity is unknown (inputs not read) is in the run report only. Returns the paths."""
-    entities = sorted({entity_of(report) for report in run_report["perils"]} - {None})
+    A peril whose entity is unknown (inputs not read) is in the run report only."""
+    entities = sorted({report["entity"] for report in run_report["perils"]} - {None})
     if len(entities) < 2:
-        return []
+        return
     paths = []
     for entity in entities:
         stem = safe_folder_name(entity, "entity")
@@ -477,11 +445,10 @@ def write_entity_reports(output_dir, run_report, logger):
         path = output_dir / ENTITY_REPORTS_DIR / f"{stem}.html"
         try:
             write_html_report(path, {**run_report, "title": f"{run_report['title']} - {entity}", "entity": entity,
-                                     "perils": [r for r in run_report["perils"] if entity_of(r) == entity]})
+                                     "perils": [r for r in run_report["perils"] if r["entity"] == entity]})
             paths.append(path)
         except Exception as error:  # noqa: BLE001 - a report problem must not stop the run
             logger.error(f"{ENTITY_REPORTS_DIR}/{path.name} could not be written: {error!r}")
-    return paths
 
 
 UNEXPECTED_ERROR_EXIT_CODE = 2
@@ -603,7 +570,8 @@ def _run(inputs_dir, output_dir, workers=None):
                                                "simulated or written (see its errors)")
     write_issues(output_dir / CHECKS_FILE, run_log, perils, previous_year)
     try:
-        write_summary(output_dir / SUMMARY_FILE, run_log, perils, details, previous_year)
+        write_summary(output_dir / SUMMARY_FILE, run_log, perils, details, previous_year,
+                      yoy_summary_rows(perils, details, previous_year) if previous_year is not None else None)
     except OSError as error:
         logger.error(f"summary.xlsx could not be written: {error}")
     report_written = write_reports(output_dir, settings, inputs_dir, run_log, perils, calibrations, details, logger,
@@ -627,8 +595,9 @@ def _run(inputs_dir, output_dir, workers=None):
         logger.error(f"{len(run_log.errors)} error(s) in parameters.xlsx: see above or in {CHECKS_FILE}")
     yoy_failed = previous_year is not None and previous_year.has_errors
     if yoy_failed:
-        logger.error(f"Year-on-year analysis: {len(yoy_failures(previous_year))} problem(s), the results of N are "
+        failures = yoy_failures(previous_year)
+        logger.error(f"Year-on-year analysis: {len(failures)} problem(s), the results of N are "
                      f"not affected (details in {CHECKS_FILE}):")
-        for where, issue in yoy_failures(previous_year):
+        for where, issue in failures:
             logger.error(f"  {where}: [{issue.code}] {issue.message}" + (f" -> {issue.hint}" if issue.hint else ""))
     return 1 if failed or run_log.has_errors or yoy_failed else 0

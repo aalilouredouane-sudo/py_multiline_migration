@@ -44,11 +44,11 @@ REPO = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 sys.path.insert(0, str(REPO))
 from compare_sample_with_r import Z_BOUND, run_r, write_r_inputs  # noqa: E402
-from multiline.inputs import load_perils, read_parameters, read_run_settings  # noqa: E402
+from multiline.inputs import load_folder  # noqa: E402
 from multiline.issues import IssueLog  # noqa: E402
-from multiline.pipeline import find_peril_dirs  # noqa: E402
 from multiline.simulation import TOTAL  # noqa: E402
-from multiline.workbooks import FOLDER_KEY, PARAMETERS_FILE, read_parameters_workbook  # noqa: E402
+from multiline.workbooks import (FOLDER_KEY, PARAMETERS_FILE, build_parameters_workbook,  # noqa: E402
+                                 read_parameters_values, read_parameters_workbook)
 from multiline.yoy import run_yoy  # noqa: E402
 from multiline.yoy_inputs import load_previous_year  # noqa: E402
 
@@ -141,9 +141,7 @@ def python_steps(generated, perils, years):
     """{peril: YoyResult} of the Python analysis, at the given years."""
     current = generated / "current"
     log = IssueLog()
-    workbook = read_parameters(current, log)
-    settings = read_run_settings(current, log, workbook)
-    loaded = load_perils(current, find_peril_dirs(current), settings, workbook, log)
+    workbook, settings, loaded = load_folder(current, log)
     previous_year = load_previous_year(settings, loaded, current)
     return {peril: run_yoy(previous_year.perils[peril], loaded[peril][0], years, years, None, IssueLog())
             for peril in perils}
@@ -153,18 +151,17 @@ def freeze(generated, perils, r_tables, manifest, years):
     """Freeze the inputs and the R figures of the compared perils in tests/data/r_reference/yoy (PAR-007):
     inputs/previous and inputs/current (CSV files and parameters.xlsx of these perils only),
     known_changes.csv and r_steps.csv. Refuses to overwrite an existing extract."""
-    from multiline.workbooks import build_parameters_workbook
     if FROZEN.exists():
         raise SystemExit(f"{FROZEN} exists: remove it by hand to freeze a new extract")
     for year, extra in (("previous", {}), ("current", {"previous_year_inputs": "../previous"})):
-        run_values, rows = read_parameters_workbook(generated / year / PARAMETERS_FILE)
-        rows = {row[FOLDER_KEY]: row for _, row in rows}
+        run_values, rows = read_parameters_values(generated / year / PARAMETERS_FILE)
+        rows = {row[FOLDER_KEY]: row for row in rows}
         for peril in perils:
             shutil.copytree(generated / year / peril, FROZEN / "inputs" / year / peril)
-        run = {k: v for k, v in run_values.items() if v is not None and not k.startswith("previous_year")}
+        run = {k: v for k, v in run_values.items() if not k.startswith("previous_year")}
         run.update(simulated_years=years[0], catfile_years=years[1], plots="No", **extra)
         build_parameters_workbook(FROZEN / "inputs" / year / PARAMETERS_FILE, run,
-                                  [{k: v for k, v in rows[p].items() if v is not None} for p in perils])
+                                  [rows[p] for p in perils])
     manifest[manifest["peril"].isin(perils)].to_csv(FROZEN / "known_changes.csv", index=False)
     pd.concat(r_tables).to_csv(FROZEN / "r_steps.csv", index=False, float_format="%.17g")
     print(f"frozen: {FROZEN}")

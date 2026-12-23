@@ -89,6 +89,11 @@ def check_miss_factors(raw, log):
                       hint="0 = the LoB is hit by every event; 1 would mean never hit")
 
 
+def is_positive_semidefinite(values):
+    """True when the symmetric matrix values has no eigenvalue below -PSD_TOLERANCE."""
+    return float(np.linalg.eigvalsh(np.asarray(values, dtype=float)).min()) >= -PSD_TOLERANCE
+
+
 def check_correlation(raw, log):
     matrix = raw.correlation
     if matrix is None:

@@ -1,4 +1,4 @@
-"""Year-on-year analysis, phase Y2: the step engine (docs/yoy.md sections 3 to 7)."""
+"""Year-on-year analysis: the step engine (docs/yoy.md sections 3 to 7)."""
 
 import shutil
 import tempfile
@@ -13,7 +13,7 @@ from multiline.downsizing import build_catfile
 from multiline.issues import IssueLog
 from multiline.pipeline import run
 from multiline.simulation import TOTAL, simulate_peril
-from multiline.yoy import (CORRELATION, FREQUENCY, LAW, MISS_FACTOR, PML, SCENARIOS, STEPS, THRESHOLD,
+from multiline.yoy import (CORRELATION, FREQUENCY, INDICATORS, LAW, MISS_FACTOR, PML, SCENARIOS, STEPS, THRESHOLD,
                            CalibrationCache, check_sum, read_catfile, run_yoy, step_figures)
 from multiline.yoy_inputs import MAPPING_FILE, load_previous_year
 from tests.builders import BASE_CUSTOM, BASE_LOBS, default_correlation, modified_lobs, write_peril, write_run_settings
@@ -21,7 +21,6 @@ from tests.evidence import TraceableTestCase
 from tests.test_yoy_inputs import load_folder, write_previous_peril
 
 YEARS = {"simulated_years": 20_000, "catfile_years": 2_000, "plots": "No"}
-INDICATORS = ("mean", "aep_200", "oep_200", "stec")
 STEP_GROUP = {"1": "perimeter", "2": FREQUENCY, "3": MISS_FACTOR, "4": PML, "5": THRESHOLD, "6": SCENARIOS,
               "7": LAW, "8": CORRELATION, "9": "perimeter"}
 
@@ -422,7 +421,7 @@ class TestStepEngine(TraceableTestCase):
 
 
 class TestPublishedFigures(TraceableTestCase):
-    """Step 0a: the published figures of the previous year, from its catfile (phase Y3)."""
+    """Step 0a: the published figures of the previous year, from its catfile."""
 
     def setUp(self):
         super().setUp()

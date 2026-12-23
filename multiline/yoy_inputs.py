@@ -1,9 +1,9 @@
-"""Inputs of the previous year (N-1) for the year-on-year analysis (docs/yoy.md, phase Y1).
+"""Inputs of the previous year (N-1) for the year-on-year analysis (docs/yoy.md).
 
 The previous year folder (cell "Previous year input folder" of the Run sheet) is read with the
 same readers and checks as the N inputs. It must be in the current format (parameters.xlsx +
-peril folders): a legacy folder is converted once with tools/convert_legacy_inputs.py (decision
-of 2026-12-23, no legacy format in the year-on-year analysis). Then, for each N peril:
+peril folders): a legacy folder is converted once with tools/convert_legacy_inputs.py (no legacy
+format in the year-on-year analysis). Then, for each N peril:
 
 * its N-1 peril is found by entity and peril (codes), the zone deciding between several;
 * the renamed LoBs are read in the optional file LoB_mapping_previous_year.csv of the N peril
@@ -21,7 +21,7 @@ from pathlib import Path
 
 from multiline.checks import catfile_name
 from multiline.csv_files import CsvFormatError, read_csv_table
-from multiline.inputs import load_perils, read_parameters, read_run_settings
+from multiline.inputs import find_peril_dirs, load_perils, read_parameters, read_run_settings
 from multiline.issues import IssueLog
 from multiline.model import Scenario
 from multiline.outputs import BACKTESTS_DIR, CATFILE_DIR, SNAPSHOT_DIR, STEC_FILE
@@ -143,20 +143,18 @@ def find_published(result, settings):
         result.run_log.warning("YOY-PUBLISHED", f"previous year output folder not found: {folder}; the published "
                                "figures (step 0a) are not shown", OUTPUTS_CELL)
         return
-    catfiles = {}
-    for path in sorted(folder.rglob("*.csv")):
-        if SNAPSHOT_DIR in path.relative_to(folder).parts:
-            continue
-        columns = catfile_header(path)
-        if columns is not None:
-            catfiles[path] = columns
+    catfiles = None             # {path: LoB columns} of every catfile of the folder, read when first needed
     for name, matched in result.perils.items():
         previous = result.previous[matched.name][0]
         expected = folder / matched.name / CATFILE_DIR / catfile_name(previous.parameters)
         lobs = set(previous.lobs)
-        if expected in catfiles and set(catfiles[expected]) == lobs:
+        if expected.is_file() and set(catfile_header(expected) or ()) == lobs:
             found = [expected]
         else:
+            if catfiles is None:
+                catfiles = {path: columns for path in sorted(folder.rglob("*.csv"))
+                            if SNAPSHOT_DIR not in path.relative_to(folder).parts
+                            and (columns := catfile_header(path)) is not None}
             codes = {previous.parameters.entity_code, previous.parameters.peril_code}
             found = [path for path, columns in catfiles.items()
                      if set(columns) == lobs and codes <= set(path.stem.split("_"))]
@@ -180,8 +178,6 @@ def find_published(result, settings):
 
 def _read_folder(result, inputs_dir):
     """Read every N-1 peril into result.previous. False when the folder cannot be used at all."""
-    from multiline.pipeline import find_peril_dirs   # the pipeline imports this module
-
     folder, log = result.folder, result.run_log
     if not folder.is_dir():
         log.error("YOY-FOLDER", f"previous year folder not found: {folder}", RUN_SHEET_CELL,

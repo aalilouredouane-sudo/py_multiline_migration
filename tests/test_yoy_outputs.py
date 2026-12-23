@@ -1,7 +1,6 @@
-"""Year-on-year analysis, phase Y4: outputs of the steps (CSV tables, Excel waterfall, HTML tab,
+"""Year-on-year analysis: outputs of the steps (CSV tables, Excel waterfall, HTML tab,
 summary sheet) and the run without previous year."""
 
-import json
 import math
 import tempfile
 import time
@@ -17,19 +16,12 @@ from multiline.yoy import STEPS
 from multiline.yoy_outputs import (CHANGE_HEADER, FIGURE_HEADER, NOTES, YOY_CHANGES_FILE, YOY_DIR, YOY_FILE)
 from tests.builders import write_peril, write_run_settings
 from tests.evidence import TraceableTestCase
+from tests.test_report import report_data
 from tests.test_yoy import YEARS, every_group_changed
 from tests.test_yoy_inputs import write_previous_peril
 
 STEP_IDS = ["0a"] + [step.id for step in STEPS]
 LOBS = ["Cargo", "Hull", "Liability", "Marine", "Property"]
-
-
-def report_data(path):
-    """JSON content of report.html."""
-    html = Path(path).read_text(encoding="utf-8")
-    start = html.index('<script id="report-data" type="application/json">')
-    start = html.index(">", start) + 1
-    return json.loads(html[start:html.index("</script>", start)])
 
 
 def sheet_values(path, sheet):
@@ -215,7 +207,7 @@ class TestYoyOutputs(TraceableTestCase):
         """[YOY-024] Run without previous year folder: unchanged
 
         Purpose: the year-on-year outputs appear only when a previous year folder is set; the
-            outputs of a run without it are those of the tool before phase Y4.
+            outputs of a run without it are those of the tool without the year-on-year analysis.
         Source: docs/yoy.md section 6; decision of 2026-12-22 (a run with or without YoY gives
             the same N).
         Expected: without previous year: no yoy folder, no YoY sheet in result_report.xlsx and

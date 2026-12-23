@@ -324,13 +324,14 @@ tests.
 Reads `parameters.xlsx` and the run settings, finds the peril folders (any folder holding
 `Multiline_miss_factors.csv`, or a legacy `user_choice` file), copies the inputs to the output
 folder, reads and checks every peril, calibrates, simulates, downsizes and writes the
-outputs of each peril in turn (its simulation is released once written), then writes
+outputs of the perils in parallel (one worker process per peril; a simulation is released once
+written), then writes
 `input_checks.csv`, `summary.xlsx`, the reports and the summary. A report that cannot be
 written is logged as an error and never stops the run. Returns a
 process exit code; errors are logged, never raised to the user.
 
 ### `multiline.yoy_inputs`
-Year-on-year analysis, phase Y1 (docs/yoy.md): reads the previous year folder with the
+Year-on-year analysis (docs/yoy.md): reads the previous year folder with the
 readers and checks of `multiline.inputs` (current format only: no R-specific code), matches its perils with those of N (entity and
 peril codes, then zone), applies the renames of `LoB_mapping_previous_year.csv`, converts the
 amounts to the unit of N and checks the currency. Returns, per N peril, the previous year
@@ -338,15 +339,16 @@ inputs under the N LoB names with the run settings of the previous year (step 0b
 problems go to their own logs, never to the N perils (tests YOY-001 to YOY-008).
 
 ### `multiline.yoy`
-Year-on-year analysis, phases Y2 and Y3 (docs/yoy.md): the step engine. Step 0a gives the
+Year-on-year analysis (docs/yoy.md): the step engine. Step 0a gives the
 figures published last year, read in the catfile of the previous year run: in its output folder
 (`<peril>/catfile/`, checked against its `backtests/stec.csv`, the catfile prevailing with a
 warning) or, written by another tool, the only catfile with the LoB columns of the peril and its
 entity and peril codes in its name. From the previous year inputs,
 each step switches one group of inputs to N (0b N-1 recomputed, 0c run settings, 1 deleted
 LoBs, 2 frequency, 3 miss factors, 4 PML, 5 threshold, 6 scenarios and custom tables, 7 laws
-and custom <-> fitted switches, 8 correlations, 9 new LoBs = N), with the random numbers of the N
-peril at every step. A switch that makes a LoB invalid (a mix of the two years, e.g. the N PML
+and custom <-> fitted switches, 8 correlations, 9 new and renamed LoBs = N), with the same random
+numbers at every step (addressed by LoB name; a renamed LoB keeps its previous year name until
+step 9). A switch that makes a LoB invalid (a mix of the two years, e.g. the N PML
 below the N-1 loss at RP2) is deferred to the next step and reported (`YOY-DEFERRED`). A step
 without change is not computed (effect exactly 0); a LoB is calibrated once per distinct input;
 a step that changes some LoBs copies the simulated losses of the others; step 9 is the N run.
@@ -356,7 +358,7 @@ its N outputs: the N outputs are the same with or without year-on-year analysis 
 The step table is written in `run.log`.
 
 ### `multiline.yoy_outputs`
-Year-on-year analysis, phase Y4 (docs/yoy.md section 6): writes `<peril>/yoy/yoy.csv` and
+Year-on-year analysis (docs/yoy.md section 6): writes `<peril>/yoy/yoy.csv` and
 `yoy_changes.csv` in the worker of the peril, right after its steps, and builds the content of
 the YoY sheet of `result_report.xlsx`, of the Year-on-year tab of `report.html` and of the YoY
 sheet of `summary.xlsx`: the waterfall from the published N-1 figure (or the recomputed one when

@@ -1,4 +1,4 @@
-"""Year-on-year analysis, phase Y5: N-1 folders with known changes, order of the steps."""
+"""Year-on-year analysis, validation: N-1 folders with known changes, order of the steps."""
 
 import csv
 import shutil
@@ -9,13 +9,14 @@ from pathlib import Path
 
 import pandas as pd
 
+from multiline.inputs import load_folder
 from multiline.issues import IssueLog
 from multiline.simulation import TOTAL
-from multiline.yoy import STEPS, YoyError, check_sum, run_yoy
+from multiline.yoy import INDICATORS, STEPS, YoyError, check_sum, run_yoy
 from tests.builders import BASE_CUSTOM, BASE_LOBS, modified_lobs, write_peril, write_run_settings
 from tests.evidence import TraceableTestCase
 from tests import test_yoy
-from tests.test_yoy import INDICATORS, every_group_changed
+from tests.test_yoy import every_group_changed
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import check_yoy_standalone as standalone  # noqa: E402
@@ -147,11 +148,7 @@ class TestSensitivityTool(TraceableTestCase):
             write_peril(root / "Custom", lobs={}, custom=BASE_CUSTOM, parameters={"peril": "Marine"})
             write_run_settings(root, YEARS)
             log = IssueLog()
-            from multiline.inputs import load_perils, read_parameters, read_run_settings
-            from multiline.pipeline import find_peril_dirs
-            workbook = read_parameters(root, log)
-            settings = read_run_settings(root, log, workbook)
-            perils = load_perils(root, find_peril_dirs(root), settings, workbook, log)
+            perils = load_folder(root, log)[2]
             years = (20_000, 2_000)
             rows = [row for name in ("Fitted", "Custom") for row in sensitivity.run_peril((name, perils[name][0], years))]
         effects = pd.DataFrame(rows)

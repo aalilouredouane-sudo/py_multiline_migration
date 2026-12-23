@@ -43,6 +43,7 @@ from multiline.workbooks import (
 
 LEGACY_USER_CHOICE = Path("user_choice") / "user_choice_parameters.xlsx"
 MISS_FACTORS_FILE = "Multiline_miss_factors.csv"
+SNAPSHOT_DIR = "inputs_snapshot"        # copy of the input folder in a run folder (not read as perils)
 CORRELATION_FILE = "Multiline_severity_correlation_matrix.csv"
 SCENARIOS_FILE = "Multiline_loss_scenarios.csv"
 DISTRIBUTIONS_FILE = "Distributions_LoB.csv"
@@ -637,3 +638,31 @@ def load_perils(inputs_dir, peril_dirs, settings, workbook, run_log):
         perils[name] = _load_peril(peril_dir, name, workbook.peril_rows.get(folder_key(folder)))
     check_run_inputs(settings, perils)
     return perils
+
+
+def find_peril_dirs(inputs_dir):
+    """Return the peril folders found anywhere under inputs_dir, sorted by path.
+
+    A peril folder holds Multiline_miss_factors.csv (or, legacy format, the file
+    user_choice/user_choice_parameters.xlsx).
+    """
+    inputs_dir = Path(inputs_dir)
+    markers = [*inputs_dir.rglob(MISS_FACTORS_FILE), *inputs_dir.rglob(LEGACY_USER_CHOICE.name)]
+    peril_dirs = set()
+    for marker in markers:
+        if SNAPSHOT_DIR in marker.relative_to(inputs_dir).parts:
+            continue
+        if marker.name == MISS_FACTORS_FILE:
+            peril_dirs.add(marker.parent)
+        elif marker.parent.name == LEGACY_USER_CHOICE.parent.name:
+            peril_dirs.add(marker.parent.parent)
+    return sorted(peril_dirs)
+
+
+def load_folder(inputs_dir, log=None):
+    """(workbook, settings, {peril name: (PerilInputs or None, IssueLog)}) of an input folder, read as the
+    run reads it (problems of parameters.xlsx in log)."""
+    log = log if log is not None else IssueLog()
+    workbook = read_parameters(inputs_dir, log)
+    settings = read_run_settings(inputs_dir, log, workbook)
+    return workbook, settings, load_perils(inputs_dir, find_peril_dirs(inputs_dir), settings, workbook, log)

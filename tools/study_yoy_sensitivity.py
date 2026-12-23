@@ -35,7 +35,6 @@ Timings). Exit code 1 when a check fails.
 """
 
 import argparse
-import math
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -48,9 +47,9 @@ import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
-from multiline.inputs import load_perils, read_parameters, read_run_settings  # noqa: E402
+from multiline.checks import is_positive_semidefinite  # noqa: E402
+from multiline.inputs import load_folder  # noqa: E402
 from multiline.issues import IssueLog  # noqa: E402
-from multiline.pipeline import find_peril_dirs  # noqa: E402
 from multiline.simulation import TOTAL  # noqa: E402
 from multiline.yoy import YoyError, run_yoy  # noqa: E402
 from multiline.yoy_inputs import PreviousYearPeril  # noqa: E402
@@ -101,7 +100,7 @@ def modified(peril, kind, f):
         values = peril.correlation.to_numpy(dtype=float) * f
         np.fill_diagonal(values, 1.0)
         matrix = pd.DataFrame(values, index=peril.correlation.index, columns=peril.correlation.columns)
-        if float(np.linalg.eigvalsh(matrix.to_numpy(dtype=float)).min()) < -1e-10 or (matrix.abs() > 1).any().any():
+        if not is_positive_semidefinite(values) or (matrix.abs() > 1).any().any():
             return "correlation matrix not valid"
         return replace(peril, correlation=matrix)
     elif kind == "custom table":
@@ -272,9 +271,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     folder = args.folder.resolve()
     log = IssueLog()
-    workbook = read_parameters(folder, log)
-    settings = read_run_settings(folder, log, workbook)
-    perils = load_perils(folder, find_peril_dirs(folder), settings, workbook, log)
+    workbook, settings, perils = load_folder(folder, log)
     simulated = args.years or settings.simulated_years
     years = (simulated, min(settings.catfile_years, simulated))
     tasks = [(name, peril, years) for name, (peril, peril_log) in perils.items()
