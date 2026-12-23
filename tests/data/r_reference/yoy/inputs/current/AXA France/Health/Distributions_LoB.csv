@@ -1,0 +1,4 @@
+LoBName;Distribution
+Health_Group_Health;Weibull
+Health_Personal_Accident_SME;Lognormale
+Health_Life_Rider_Corporate;Lognormale

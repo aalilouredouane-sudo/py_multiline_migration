@@ -1,0 +1,7 @@
+LoBName,Distribution
+Health_Personal_Accident,Weibull
+Health_Workers_Comp,Weibull
+Health_Group_Health_SME,Lognormale
+Health_Workers_Comp_SME,Generalized Pareto
+Health_Travel_SME,Generalized Pareto
+Health_Life_Rider_SME,Weibull

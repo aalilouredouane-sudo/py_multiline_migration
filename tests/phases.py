@@ -416,15 +416,20 @@ PHASES = [
             "the previous year read in its catfile (found in its output folder, or by content), checked against its "
             "stec.csv (the catfile prevails, warning); method effect 0b - 0a. Y4: outputs: yoy/yoy.csv and "
             "yoy/yoy_changes.csv per peril, sheet YoY of result_report.xlsx (waterfall of the total STEC), tab "
-            "Year-on-year of report.html, sheet YoY of summary.xlsx; a run without previous year unchanged."
+            "Year-on-year of report.html, sheet YoY of summary.xlsx; a run without previous year unchanged. Y5: "
+            "validation: N-1 folders with known changes (tools/generate_previous_year_inputs.py), the analysis finds "
+            "them and only them; every step equal to a standalone run of its inputs (tools/check_yoy_standalone.py); one-off study of the order of the steps (tools/study_yoy_order.py); comparison "
+            "with the R AoC (tools/compare_yoy_with_r.py)."
         ),
         "python": ["multiline/yoy_inputs.py", "multiline/yoy.py",
                    "multiline/pipeline.py (read_previous_year, nested_previous_year, year_on_year)",
                    "multiline/simulation.py (simulate_peril reuse)", "multiline/checks.py (scenario_value_problems)",
                    "multiline/yoy_outputs.py", "multiline/report.py (peril_yoy_report)",
                    "multiline/report_excel.py (sheet YoY)", "multiline/report_html.py (tab Year-on-year)",
-                   "multiline/outputs.py (write_summary, sheet YoY)"],
-        "tests": _ids("YOY", list(range(1, 27))),
+                   "multiline/outputs.py (write_summary, sheet YoY)",
+                   "tools/generate_previous_year_inputs.py", "tools/study_yoy_order.py", "tools/compare_yoy_with_r.py",
+                   "tools/check_yoy_standalone.py"],
+        "tests": _ids("YOY", list(range(1, 30))) + ["PAR-007"],
         "r_coverage": [
             ("1-datatreatment.R", "lines 16-60 and 155-330: copy and reading of the N-1 inputs of the AoC (AoC step folders)",
              "yoy_inputs.load_previous_year", "Replaced",
@@ -444,6 +449,11 @@ PHASES = [
                                    "template (waterfall)", "yoy_outputs, report_excel, report_html", "Replaced",
              "tables, waterfall sheet, report tab and summary sheet written by the run; a run without previous "
              "year unchanged", "YOY-021..YOY-024, YOY-026"),
+            ("PS6_multiline_main_eframe_Local.R, 0-*.R (AoC_bool = Yes)",
+             "R AoC run: Step0 (N-1, common LoBs only) to Step7 and Central (N)", "yoy.run_yoy", "Replaced",
+             "same states compared (N-1, N, intermediate states with the same inputs switched, change N - N-1): "
+             "0 unexplained on 7 perils, max |z| 2.10; R Step0 leaves out the deleted LoBs (docs/r_differences.md)",
+             "PAR-007, YOY-027, YOY-028"),
         ],
         "bugs": [],
     },

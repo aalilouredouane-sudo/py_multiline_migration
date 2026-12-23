@@ -177,9 +177,10 @@ class TestYoyOutputs(TraceableTestCase):
         Source: docs/yoy.md section 6; multiline/report_html.py (yoyBlock); multiline/outputs.py.
         Expected: report.html carries the YoY content of Aviation (previous year, steps 0a to 9,
             waterfall from N-1 published to N, the notes on the Monte Carlo noise of the LoB
-            figures at steps 1, 8, 9 and on the frequency of fitted LoBs, no issue) and the
+            figures at steps 1, 8, 9 and on the frequency of fitted LoBs, the warning YOY-RENAME
+            as only issue: a LoB removed and another added) and the
             template builds the Year-on-year tab; summary.xlsx has a YoY sheet with one row:
-            status OK, published STEC, method effect and effects of the steps adding up to the N
+            status WARNING (YOY-RENAME), published STEC, method effect and effects of the steps adding up to the N
             STEC (relative 1e-9); the run settings list the previous year folders.
         """
         self.check_runs()
@@ -191,7 +192,8 @@ class TestYoyOutputs(TraceableTestCase):
                          ("N-1 published", "N"))
         self.check_true("notes", NOTES["noise"] in yoy["notes"] and NOTES["frequency"] in yoy["notes"])
         self.check_equal("noisy steps", [step["id"] for step in yoy["steps"] if step["noisy"]], ["1", "8", "9"])
-        self.check_equal("issues", yoy["issues"], [])
+        self.check_equal("issues: Property removed and Marine added flagged (possible rename)",
+                         [issue["code"] for issue in yoy["issues"]], ["YOY-RENAME"])
         self.check_true("previous year folder in the run settings", data["settings"]["previous_year_inputs"]
                         and data["settings"]["previous_year_inputs"].endswith("inputs_snapshot"))
         html = (self.with_yoy / "report.html").read_text(encoding="utf-8")
@@ -200,7 +202,8 @@ class TestYoyOutputs(TraceableTestCase):
         summary = pd.read_excel(self.with_yoy / "summary.xlsx", sheet_name=None)
         self.check_equal("summary sheets", list(summary), ["Perils", "STEC", "Issues", "YoY"])
         row = summary["YoY"].iloc[0]
-        self.check_equal("summary: peril and status", (row["peril"], row["status"]), ("Aviation", "OK"))
+        self.check_equal("summary: peril and status (warning YOY-RENAME)", (row["peril"], row["status"]),
+                         ("Aviation", "WARNING"))
         self.check_close("summary: published STEC", row["N-1 published STEC"], self.stec(self.root / "out_2026"),
                          rel_tol=1e-12)
         effects = row["method effect"] + sum(row[f"step {step.id}"] for step in STEPS[1:])

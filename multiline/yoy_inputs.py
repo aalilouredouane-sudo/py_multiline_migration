@@ -306,7 +306,22 @@ def prepare_previous_peril(current, previous, previous_name, log):
     factor = UNIT_VALUES[q.amount_unit] / UNIT_VALUES[p.amount_unit]
     peril = convert_amounts(rename_lobs(previous, renames), factor)
     renamed = {new: old for old, new in renames.items() if old != new}
+    check_undeclared_renames(current, peril, log)
     return PreviousYearPeril(previous_name, peril, renamed, factor, None, None)
+
+
+def check_undeclared_renames(current, previous, log):
+    """Warning YOY-RENAME when LoBs disappear and others appear in the same peril: a rename not declared
+    in the mapping file would be shown as a LoB removed (step 1) and a LoB added (step 9), its other
+    changes not isolated at steps 2 to 8 (previous: N-1 inputs under the N names)."""
+    removed = sorted(name for name in previous.lobs if name not in current.lobs)
+    added = sorted(name for name in current.lobs if name not in previous.lobs)
+    if removed and added:
+        log.warning("YOY-RENAME", f"LoB(s) of the previous year absent from N: {', '.join(removed)}; LoB(s) of N "
+                    f"absent from the previous year: {', '.join(added)}. If a LoB was renamed, it is shown as removed "
+                    "(step 1) and added (step 9) and its changes are not isolated", MAPPING_FILE,
+                    hint="keep the LoB names from one year to the next; declare a rename in "
+                         f"{MAPPING_FILE} (columns LoB_previous_year, LoB)")
 
 
 # ------------------------------------------------------------------ LoB mapping

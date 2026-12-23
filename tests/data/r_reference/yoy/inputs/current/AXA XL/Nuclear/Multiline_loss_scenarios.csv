@@ -1,0 +1,4 @@
+LoBName,Threshold,RP1,Loss_RP1,RP2,Loss_RP2,Limit
+Nuclear_Business_Interruption_Corporate,350000,150,1500000,750,8900000,23000000
+Nuclear_Business_Interruption_Large_Risks,370000,150,1100000,1000,2900000,8900000
+Nuclear_Transport_Large_Risks,240000,100,2700000,750,12000000,80000000

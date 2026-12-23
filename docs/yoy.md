@@ -4,7 +4,7 @@ Status: **design (phase Y0) validated on 2026-12-23; phase Y1 (inputs of the pre
 `multiline/yoy_inputs.py`, tests YOY-001 to YOY-008; phase Y2 (step engine) done: `multiline/yoy.py`,
 tests YOY-009 to YOY-017 and YOY-025; phase Y3 (published figures, step 0a) done: tests YOY-018 to
 YOY-020; phase Y4 (outputs) done: `multiline/yoy_outputs.py`, tests YOY-021 to YOY-024 and
-YOY-026**. Replaces the analysis of change
+YOY-026; phase Y5 (validation) done: tests YOY-027 to YOY-029 and PAR-007, section 8**. Replaces the analysis of change
 (AoC) of the R tool. Decisions of 2026-12-20, 2026-12-22 and 2026-12-23 are marked as such;
 the open questions are listed at the end.
 
@@ -51,7 +51,7 @@ Each step starts from the inputs of the previous step and switches one group to 
 | 6 | Scenarios | RP1, Loss_RP1, RP2, Loss_RP2; the new table of a custom LoB | common LoBs |
 | 7 | Severity laws | law of each scenario LoB; a LoB that changes between custom and fitted switches here in one go | common LoBs |
 | 8 | Correlations | correlation matrix between the common LoBs | common LoBs |
-| 9 | New LoBs | LoBs of N absent from N-1 are added, with their correlations | perimeter → **N** |
+| 9 | New LoBs | LoBs of N absent from N-1 are added, with their correlations; renamed LoBs take their N names (their random numbers) | perimeter → **N** |
 
 Why this order (see the discussion of 2026-12-22): deletions first and additions last so that
 steps 2 to 8 act on the common LoBs only; frequency and miss factors before the severity because
@@ -110,10 +110,18 @@ A custom LoB that stays custom takes its new table at step 6.
 
 ## 5. Computation
 
-* **Random numbers**: every step (0b to 9) uses the random streams of the **N peril** (its seed
-  and its LoB names): common random numbers. With the random numbers at fixed addresses
+* **Random numbers**: every step (0b to 9) uses the random streams of the peril (its seed, which
+  does not depend on the year): common random numbers. With the random numbers at fixed addresses
   (`multiline.simulation.RandomStreams`, commit "adaptation seed"), a change of input moves only
-  what it changes. A renamed LoB uses the random numbers of its N name at every step.
+  what it changes. Within the peril, the random numbers of a LoB are addressed by its **name**, not
+  by its position: removing, adding or reordering LoBs leaves the random numbers of the others
+  unchanged (with a position, every LoB after a removed one would take the numbers of its
+  neighbour; in R one sequential stream made any change of frequency or perimeter redraw
+  everything). Decision of 2026-12-23: a **renamed LoB** is simulated under its **N-1 name** from
+  0b to 8 (its random numbers and the order of the copula are those of the N-1 run, so 0b is the
+  N-1 run itself and the method effect is 0) and takes its N name at step 9, which shows the
+  noise of its new random numbers (change "LoB renamed"). The figures are shown under the N names
+  at every step.
 * **Simulated and catfile years**: those of the N-1 run for step 0b, those of the N run from step 1
   on (see the method effect).
 * **Basis of the figures** (decision of 2026-12-23): every step is measured on its **catfile**
@@ -233,16 +241,72 @@ Implemented in phase Y4 (`multiline/yoy_outputs.py`):
 * a step whose inputs do not change has an effect of exactly 0;
 * every intermediate step whose inputs are valid is computed (no silent skip): merges listed.
 
-## 8. Validation (phase Y5)
+## 8. Validation (phase Y5, done on 2026-12-23)
 
-* Unit tests on constructed cases: one input changed at a time, its effect at its step and
-  only there (see the test list).
-* Parity with R where comparable: step 0b against R's Step0 of an R AoC run, and step 9
-  against the N run, within Monte Carlo noise; the intermediate R steps are not comparable one
-  to one (other cut), a table maps the R steps to the Python steps.
-* Generator of an N-1 folder with known changes for the sample folder; run on it.
-* One-off study of the order effect (decision of 2026-12-22, at the end, not in the run):
-  steps run in reverse order on the sample folder and the real inputs, documented.
+**Unit tests on constructed cases** (YOY-009 to YOY-026): one input changed at a time, its
+effect at its step and only there; invalid mixes; common random numbers; step 9 = N; outputs.
+
+**N-1 folders with known changes** (`tools/generate_previous_year_inputs.py`, YOY-027). From an N
+folder (read only), the tool writes an N-1 folder and the list of the changes made: frequency,
+miss factor, PML, threshold, scenario loss, custom table, severity law, correlation of one pair, a
+LoB of N-1 only (deleted), a LoB of N only (new), a renamed LoB (mapping file) and amounts in
+Thousands; the peril with the most LoBs gets every kind, the one with the fewest none, the others
+two each. A change that would make N-1 invalid is not made. With `--run`, both years run and the
+changes found by the analysis (`yoy_changes.csv`) are checked against the list, and the method
+effect (0b − 0a) must be 0. On the sample folder (19 perils, 1,000,000 years): 44 known changes of
+the 12 kinds, every one found at its step (renamed LoBs at step 9), no other change, no deferral;
+method effect 0 on every peril (largest relative gap 3.6e-15, renamed LoBs and amounts in
+Thousands included) (`o_py_multiline_migration/yoy_validation/sample_generated_3`).
+
+Finding and decision: with the random numbers addressed by the N names at every step (first
+version), a **renamed LoB** drew other random numbers in 0b than in the published N-1 run, and the
+method effect was not 0 (−0.13, −0.93 and −0.63 million on the 3 perils concerned, up to 0.7 % of
+the STEC; `sample_generated_2`). The renamed LoBs now keep their N-1 names until step 8: the noise is
+at step 9 (−0.93 and −0.63 million on AXA Mexico/Aviation and AXA Switzerland/Construction), the
+method effect is 0.
+
+**Each step = a standalone run of its inputs** (`tools/check_yoy_standalone.py`, YOY-029). For
+every computed step, the inputs of the step (mix of N-1 and N inputs) are written as an ordinary
+input folder and run by the tool on their own, with the run settings of the step; the figures of
+that run (read in its catfile) must be those of the step. This checks that the step engine (losses
+reused between steps, calibration cache, LoBs under their N names, amounts in the unit of N) adds
+nothing of its own: a step is exactly what a user would get by running its inputs. On the generated
+sample folder (19 perils, 1,000,000 years): 59 steps run standalone, 3,079 figures (mean, AEP 200,
+OEP 200 and STEC of the total and of each LoB, total AEP at 10 to 500 years) equal, largest
+relative gap 1.9e-14, the rounding of the catfile file to 15 significant digits
+(`o_py_multiline_migration/yoy_validation/standalone_check_2`). Until step 8 a renamed LoB is
+written under its N-1 name, as it is simulated.
+
+**Order of the steps** (`tools/study_yoy_order.py`, one-off study, YOY-028 for the engine). Steps
+2 to 8 run in the reverse order (8 down to 2) on the same inputs and random numbers, on the
+generated sample folder (19 perils, 1,000,000 years; `order_study_20261223_104024.xlsx`):
+* the sum of the effects is the same (N − N-1 recomputed);
+* a step whose group does not interact with another changed group has the same effect in both
+  orders, to the last digit (11 perils of 19 have no difference at all);
+* when two changed groups interact, their effects move between them: at most 0.2 % of the N-1
+  STEC on any peril, but up to tens of percent of a step's own effect, e.g. AXA Mexico/Terrorism
+  law +27.4 then correlation +7.8 million in the tool order, +22.7 and +12.5 in the reverse order;
+  AXA Mexico/Cyber frequency −18.9 then miss factor +3.9 million, −21.6 and +6.6 in reverse.
+The order of the tool (decision of 2026-12-22) stays; an effect of a step is to be read as "this
+group switched after the previous ones", as in any sequential attribution.
+
+**Against the R AoC** (`tools/compare_yoy_with_r.py`, PAR-007). N-1 folder with known changes
+generated from the R-compatible sample folder (`--r-compatible`: no rename, no unit change); for
+7 perils covering every kind of change (3 to 19 LoBs), R runs N-1, then N with `AoC_bool = Yes`;
+Python runs its steps on the same inputs; 200,000 simulated years and 50,000 catfile years in both.
+* The R AoC reads the N-1 Result Report after a user opened and saved it in Excel: its sheet
+  Input_parameters holds formulas (VLOOKUP in Raw data) without values otherwise, and the AoC stops.
+  `tools/r_recalculate_report.R` writes those values on a copy (stand-in for the manual step).
+* R's Step0 already leaves out the LoBs absent from N: it is not the published N-1 when LoBs are
+  deleted. The N-1 state is therefore the R N-1 run itself; Step0 matches Python step 1.
+* The steps are cut differently (R: severity points in one step, miss factors after the
+  correlations, a last step for the seed of N): an intermediate state is compared when both tools
+  have switched the same groups of inputs for the peril.
+* Result: 102 comparisons (total mean, AEP 200 and STEC of the catfile at N-1, N, 13 intermediate
+  states and the change N − N-1), 0 unexplained, max |z| 2.10
+  (`o_py_multiline_migration/yoy_validation/r_parity/yoy_parity.xlsx`; frozen extract in
+  `tests/data/r_reference/yoy`).
+* Cost: R needs 3 to 11 minutes per peril for its AoC (one full run per step), Python a few seconds.
 
 ## 9. Test list (phases Y1 to Y5; YOY-001 to YOY-008 written in phase Y1)
 
@@ -274,7 +338,10 @@ Implemented in phase Y4 (`multiline/yoy_outputs.py`):
 | YOY-024 | Run without previous year folder: unchanged (same outputs as before) |
 | YOY-025 | Run with YoY: the N outputs are identical to the run without YoY |
 | YOY-026 | Performance: YoY time compared with the N run (measured, reported) |
-| PAR-YOY-001 | Step 0b against R's Step0, step 9 against R's N run (sample folder, R AoC run) |
+| YOY-027 | N-1 folder with known changes: the analysis finds them, and only them |
+| YOY-029 | Each step equal to a standalone run of its inputs |
+| YOY-028 | Order of the steps (one-off study): same total, effects moved only by interactions |
+| PAR-007 | Against the R AoC: N-1 (R N-1 run), N, same intermediate states and change N − N-1 within Monte Carlo noise (7 perils) |
 
 ## 10. Questions decided on 2026-12-23
 
@@ -282,3 +349,8 @@ Implemented in phase Y4 (`multiline/yoy_outputs.py`):
 * **Q2. Split and merged LoBs**: decided 2026-12-23, not handled (renames only).
 * **Q3. Invalid intermediate inputs**: decided 2026-12-23, merged with the next step.
 * **Q4. Method effect settings**: decided 2026-12-23, N-1 run settings.
+* **Q5. Renamed LoBs** (Y5): decided 2026-12-23, random numbers addressed by the LoB name (not its
+  position); a renamed LoB keeps its N-1 name until step 8 and takes its N name at step 9 (section 5).
+  Rule for the entities: keep the LoB names from one year to the next, declare a rename in the
+  mapping file; a peril with LoBs removed and LoBs added at once gets the warning YOY-RENAME (an
+  undeclared rename would be shown at steps 1 and 9, its changes not isolated).

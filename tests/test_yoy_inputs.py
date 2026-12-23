@@ -262,14 +262,15 @@ class TestPreviousYearInputs(TraceableTestCase):
     def test_renamed_lobs(self):
         """[YOY-005] LoBs matched by name; renamed LoBs through the mapping file
 
-        Purpose: a LoB renamed between two years must go through every step as the same LoB,
-            under its N name (random numbers of N, docs/yoy.md section 5).
+        Purpose: a LoB renamed between two years must go through every step as the same LoB
+            (N-1 name until step 8, N name at step 9, docs/yoy.md section 5); a rename not
+            declared is flagged (rule: keep the LoB names from one year to the next).
         Source: docs/yoy.md section 4, file LoB_mapping_previous_year.csv (decision of 2026-12-23:
             renames only).
         Expected: without mapping file the N-1 LoBs keep their names (Property leaves at step 1,
-            Property_2027 comes at step 9); with the file (French CSV format) Property ->
+            Property_2027 comes at step 9) and the warning YOY-RENAME names both; with the file (French CSV format) Property ->
             Property_2027: the N-1 LoBs carry the N names, with their N-1 scenario, miss factor
-            and correlations, the catfile order renamed; a swap of two names is applied as such.
+            and correlations, the catfile order renamed, no warning; a swap of two names is applied as such.
         """
         lobs_n = renamed_lobs({"Property": "Property_2027"}, modified_lobs(Hull={"loss1": 7e6}))
         corr = {"Hull": {"Hull": 1, "Liability": 0.2, "Property": 0.7},
@@ -283,6 +284,10 @@ class TestPreviousYearInputs(TraceableTestCase):
         _, result = self.previous_year()
         self.check_equal("without mapping: N-1 LoBs", list(result.perils["Aviation"].peril.lobs),
                          ["Hull", "Liability", "Property"])
+        renames = [i for i in result.logs["Aviation"].warnings if i.code == "YOY-RENAME"]
+        self.check_true("without mapping: warning YOY-RENAME naming the removed and the added LoB",
+                        len(renames) == 1 and "Property" in renames[0].message
+                        and "Property_2027" in renames[0].message, str([i.describe() for i in renames]))
 
         write_csv(self.current / "Aviation" / MAPPING_FILE, ["LoB_previous_year", "LoB"],
                   [["Property", "Property_2027"]], style="French")

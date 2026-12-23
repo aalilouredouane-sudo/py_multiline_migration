@@ -14,10 +14,14 @@ previous year (N-1) to N:
     6   Scenarios          RP1, Loss_RP1, RP2, Loss_RP2 of a fitted LoB; table of a custom LoB
     7   Severity laws      law of a fitted LoB; whole severity of a LoB switching custom <-> fitted
     8   Correlations       correlation matrix of the common LoBs
-    9   New LoBs           LoBs of N absent from N-1 added: the inputs are those of N
+    9   New LoBs           LoBs of N absent from N-1 added, renamed LoBs under their N names: the
+                           inputs are those of N
 
-Every step uses the random numbers of the N peril (common random numbers): the move between two
-steps is the effect of the inputs switched, not Monte Carlo noise. A step is measured on its catfile
+Every step uses the random numbers of the peril (common random numbers): the move between two
+steps is the effect of the inputs switched, not Monte Carlo noise. The random numbers of a LoB are
+addressed by its name: until step 8 the renamed LoBs are simulated under their N-1 names (step 0b is
+then the run of the N-1 inputs as they are), and take their N names at step 9 (with the noise of
+their new random numbers); the figures are shown under the N names. A step is measured on its catfile
 (downsizing of its simulation), as the published figures.
 
 A switch that makes the inputs of a LoB invalid (a mix of N-1 and N that neither year has, e.g. the
@@ -44,6 +48,7 @@ from multiline.downsizing import STEC_RETURN_PERIOD, Catfile, build_catfile, r_o
 from multiline.frequency import peril_frequency, thin
 from multiline.issues import IssueLog
 from multiline.simulation import TOTAL, peril_seed, simulate_peril
+from multiline.yoy_inputs import rename_lobs
 
 # Groups of inputs switched from N-1 to N
 FREQUENCY = "frequency"
@@ -93,7 +98,7 @@ class Change:
 
     step: str
     lob: str                 # "" for the peril
-    item: str                # group of inputs, or "LoB removed" / "LoB added" / "run settings"
+    item: str                # group of inputs, or "LoB removed" / "LoB added" / "LoB renamed" / "run settings"
     previous: object         # N-1 value (None for an added LoB)
     current: object          # N value (None for a removed LoB)
     note: str = ""           # e.g. "deferred from step 4: ..."
@@ -144,6 +149,7 @@ class State:
     correlation: bool = False            # correlations of N
     groups: dict = field(default_factory=dict)   # LoB -> frozenset of LoB groups of N
     settings_n: bool = False             # run settings of N
+    names_n: bool = False                # renamed LoBs simulated under their N names (step 9)
 
     def copy(self):
         return replace(self, groups=dict(self.groups))
@@ -430,14 +436,19 @@ def same_inputs(a, b):
     return True
 
 
-def run_yoy(previous, current, previous_settings, current_settings, current_catfile=None, log=None):
+def run_yoy(previous, current, previous_settings, current_settings, current_catfile=None, log=None, order=STEPS):
     """Steps 0b to 9 of one peril. Returns YoyResult.
 
     previous: PreviousYearPeril (N-1 inputs under the N LoB names, amounts in the unit of N);
     current: N PerilInputs; previous_settings / current_settings: (simulated years, catfile years);
     current_catfile: catfile of the N run (step 9 = the N run itself); step 9 computed when not given.
     Problems go to log (IssueLog); raises YoyError when the analysis cannot be done.
+    order: order of the steps; another order than STEPS (steps 2 to 8 permuted) serves only the
+    one-off study of the order effect (tools/study_yoy_order.py), never the run.
     """
+    ids = [step.id for step in order]
+    if ids[:3] != ["0b", "0c", "1"] or ids[-1] != "9" or sorted(ids) != sorted(step.id for step in STEPS):
+        raise YoyError("steps: 0b, 0c and 1 first, 9 last, steps 2 to 8 in any order")
     started = time.perf_counter()
     log = log if log is not None else IssueLog()
     old, new = previous.peril, current
@@ -448,12 +459,24 @@ def run_yoy(previous, current, previous_settings, current_settings, current_catf
     common = [name for name in new.lobs if name in old.lobs]
     switches = {name: changed_groups(old.lobs[name], new.lobs[name]) for name in common}
 
+    to_previous = dict(previous.renamed)                       # N name -> N-1 name (renamed LoBs)
+    to_current = {name: n for n, name in to_previous.items()}
+
+    def simulated_inputs(state):
+        """Inputs simulated at a step: until step 9, the renamed LoBs under their N-1 names (their
+        random numbers and the order of the copula are those of the N-1 run)."""
+        inputs = build_inputs(state, old, new)
+        return inputs if state.names_n or not to_previous else rename_lobs(inputs, to_previous)
+
+    def n_names(names):
+        return [to_current.get(name, name) for name in names]
+
     steps, last = [], {}
     state = State(lobs=tuple(sorted(old.lobs)))
     pending, pending_frequency = {name: frozenset() for name in common}, False
 
     def compute(step, state, changes, settings):
-        inputs = build_inputs(state, old, new)
+        inputs = simulated_inputs(state)
         step_started = time.perf_counter()
         calibration = cache.peril(inputs)
         recalibrated = cache.take_fitted()
@@ -467,10 +490,11 @@ def run_yoy(previous, current, previous_settings, current_settings, current_catf
         result = simulate_peril(inputs, calibration, simulated_years, seed=seed, reuse=reuse)
         catfile = build_catfile(result, catfile_years, *STEP_EVENT_IDS, inputs.catfile_lob_names)
         figures, total_aep, diversification = step_figures(catfile)
+        figures = {to_current.get(name, name): values for name, values in figures.items()}
         resimulated = [name for name in inputs.lobs if not reuse or name not in reuse[1]]
         last.update(inputs=inputs, calibration=calibration, result=result, years=simulated_years)
         return StepResult(step, True, figures, total_aep, diversification, changes, simulated_years, catfile_years,
-                          time.perf_counter() - step_started, recalibrated, resimulated, inputs)
+                          time.perf_counter() - step_started, n_names(recalibrated), n_names(resimulated), inputs)
 
     def skip(step, changes=(), inputs=None):
         before = steps[-1]
@@ -478,7 +502,7 @@ def run_yoy(previous, current, previous_settings, current_settings, current_catf
                        resimulated=[], inputs=inputs if inputs is not None else before.inputs)
 
     settings = previous_settings
-    for step in STEPS:
+    for step in order:
         changes = []
         candidate = state.copy()
         if step.id == "0b":
@@ -501,6 +525,8 @@ def run_yoy(previous, current, previous_settings, current_settings, current_catf
             if added:
                 candidate.lobs = tuple(sorted(new.lobs))
                 changes += [Change("9", name, "LoB added", None, name) for name in added]
+            candidate.names_n = True
+            changes += [Change("9", name, "LoB renamed", to_previous[name], name) for name in sorted(to_previous)]
         elif step.group == CORRELATION:
             candidate.correlation = True
             before = old.correlation.loc[common, common]
@@ -578,11 +604,11 @@ def run_yoy(previous, current, previous_settings, current_settings, current_catf
             elif computed:
                 steps.append(compute(step, candidate, changes, settings))
             else:
-                steps.append(skip(step, changes, build_inputs(candidate, old, new)))
+                steps.append(skip(step, changes, simulated_inputs(candidate)))
         elif computed:
             steps.append(compute(step, candidate, changes, settings))
         else:
-            steps.append(skip(step, changes, build_inputs(candidate, old, new)))
+            steps.append(skip(step, changes, simulated_inputs(candidate)))
         state = candidate
     if pending_frequency or any(pending.values()):
         raise YoyError("internal check failed: switches still deferred after step 7")

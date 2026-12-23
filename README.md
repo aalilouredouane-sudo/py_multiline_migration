@@ -81,6 +81,12 @@ py_multiline_migration/
 │   ├── compare_downsizing_with_r.py     # exact R / Python comparison of the downsizing and catfile, Excel report
 │   ├── compare_end_to_end_with_r.py     # final parity: whole R tool vs whole Python tool, Excel report
 │   ├── compare_sample_with_r.py         # R vs Python on every peril of a sample folder: comparisons, coherence checks, STEC reconciliation
+│   ├── generate_previous_year_inputs.py # N-1 folder with known changes from an N folder; --run: both years run, changes found checked
+│   ├── check_yoy_standalone.py   # every year-on-year step against a standalone run of its inputs
+│   ├── study_yoy_order.py        # one-off study: year-on-year steps in the tool order and in the reverse order
+│   ├── compare_yoy_with_r.py     # year-on-year analysis against the R AoC (same states, z-scores), Excel report
+│   ├── r_recalculate_report.R    # stands in for opening the N-1 R Result Report in Excel (values of Input_parameters)
+│   ├── r_dump_aoc_steps.R        # figures and standard errors of every step of an R AoC run
 │   ├── check_r_seed_effect.py           # R mean vs exact model mean for several target years: R's common shift is its seed (BUG-007)
 │   └── extract_r_reference.py    # freezes the R reference extracts
 └── docs/
@@ -110,6 +116,12 @@ inputs/
   ignored. An ambiguous file is rejected, never guessed.
 - **LoBs are matched by name**: the order of the rows and columns does not matter (the R
   tool assigned severities by row position, see test BUG-001).
+- **Keep the LoB names from one year to the next.** The random numbers of a LoB are tied to its
+  name: renaming a LoB moves its figures by Monte Carlo noise, and the year-on-year analysis can
+  only follow it if the rename is declared in `LoB_mapping_previous_year.csv`. An undeclared
+  rename is shown as a LoB removed (step 1) and a LoB added (step 9), and its changes of inputs
+  are no longer isolated at steps 2 to 8 (warning `YOY-RENAME`). A declared rename is followed
+  through every step; its Monte Carlo noise is shown at step 9.
 - **Scenario and custom LoBs can be mixed in one peril**: each LoB is either in
   `Multiline_loss_scenarios.csv` (fitted law) or in `Multiline_loss_custom.csv`
   (percentile table), never both. Both kinds are simulated the same way: one correlated
@@ -138,7 +150,8 @@ inputs/
   input folder; the last R input folder is converted once with `tools/convert_legacy_inputs.py`). Its perils are matched with those of N by entity and peril
   (the zone decides between several), whatever their folder names; the LoBs by name, a LoB
   renamed between the two years being listed in `LoB_mapping_previous_year.csv` of the N peril
-  folder (one row per renamed LoB; a split or a merge of LoBs is not handled). The previous
+  folder (one row per renamed LoB; a split or a merge of LoBs is not handled; keep the names
+  from one year to the next whenever possible). The previous
   year amounts are converted to the amount unit of N; the currency must be the same. A problem
   with the previous year never stops or changes the N run: the peril then has no
   year-on-year analysis and the run ends with exit code 1. A previous year folder inside the
@@ -205,6 +218,7 @@ run; they are listed in `input_checks.csv` (previous year perils as `previous ye
 | `YOY-PREVIOUS-INPUTS` (error) | a previous year peril has input errors (its errors are listed) |
 | `YOY-PERIL-MATCH` | warning: N peril without previous year peril (new peril), previous year peril without N peril; error: several matches |
 | `YOY-MAPPING` (error) | `LoB_mapping_previous_year.csv`: columns, unknown LoB, LoB mapped twice or onto a kept LoB (split / merge) |
+| `YOY-RENAME` (warning) | a peril has both LoBs of the previous year absent from N and LoBs of N absent from the previous year: if it is a rename, declare it in `LoB_mapping_previous_year.csv` |
 | `YOY-CURRENCY` (error) | different currency in the two years: no year-on-year analysis for the peril |
 | `YOY-PUBLISHED` (warning) | published figures of the previous year (step 0a): no output folder, catfile not found or several, catfile unreadable, report (`stec.csv`) different from the catfile (the catfile is used) |
 | `YOY-DEFERRED`, `YOY-CHECK` (warnings), `YOY-STEPS` (error) | a switch deferred to the next step (invalid mix of the two years); step 8 different from the N run (internal check); steps of a peril not done |

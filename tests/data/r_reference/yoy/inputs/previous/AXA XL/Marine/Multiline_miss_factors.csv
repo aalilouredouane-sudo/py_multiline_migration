@@ -1,0 +1,14 @@
+LoBName,MissFactor
+Marine_Energy_Offshore,0.0
+Marine_Specie,0.0
+Marine_Yacht_Retail,0.75
+Marine_Cargo_SME,0.25
+Marine_PI_SME,0.1
+Marine_Energy_Offshore_SME,0.1
+Marine_Ports_SME,0.0
+Marine_Specie_SME,0.75
+Marine_Energy_Offshore_Corporate,0.75
+Marine_Ports_Corporate,0.75
+Marine_PI_Large_Risks,0.5
+Marine_Energy_Offshore_Large_Risks,0.5
+Marine_Ports_Large_Risks,0.0
