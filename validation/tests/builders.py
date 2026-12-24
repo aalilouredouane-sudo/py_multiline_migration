@@ -117,7 +117,8 @@ def write_peril(folder, *, parameters=None, lobs=None, custom=None, correlation=
     custom     : {name: {"losses": array, "mf": float}} custom LoBs (default: none)
     correlation: {a: {b: rho}} (default 0.5 between all LoBs)
     style      : CSV style (English, French, German, Tab)
-    legacy     : write user_choice/user_choice_parameters.xlsx instead of a row of parameters.xlsx
+    legacy     : write user_choice/user_choice_parameters.xlsx (R tool format, read by the converter
+                 only) instead of a row of parameters.xlsx
     listed     : add (or replace) the peril row in the parent folder's parameters.xlsx
     order      : {file key: list of LoB names} row order per file ("miss", "scenarios", "laws", "corr")
     omit       : file names not to write

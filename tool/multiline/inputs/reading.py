@@ -10,9 +10,9 @@ Input folder layout:
         ├── Multiline_loss_scenarios.csv + Distributions_LoB.csv   (scenario LoBs)
         └── Multiline_loss_custom.csv                               (custom LoBs)
 
-Legacy inputs (R tool) are still read: a peril folder that is not listed in the Perils
-sheet but holds user_choice/user_choice_parameters.xlsx takes its parameters from it, and
-the default run settings are used when parameters.xlsx is absent.
+Only the current format is read. An input folder of the R tool (one
+user_choice/user_choice_parameters.xlsx per peril) is converted once with convert_r_inputs.py
+(multiline.inputs.legacy).
 
 Readers never raise on bad content: every problem is added to an IssueLog with the
 file, the location and a hint, and reading goes on to report as many problems as
@@ -24,7 +24,6 @@ from pathlib import Path, PurePosixPath
 
 import numpy as np
 import pandas as pd
-from openpyxl import load_workbook
 
 from multiline.common.issues import IssueLog
 from multiline.common.layout import SNAPSHOT_DIR
@@ -36,7 +35,6 @@ from multiline.inputs.csv_format import CsvFormatError, parse_number, read_csv_t
 from multiline.inputs.parameters import (FOLDER_KEY, PARAMETERS_FILE, PERILS_SHEET, PERIL_PARAMETER_SPECS,
                                          RUN_SETTING_SPECS, RUN_SHEET, read_parameters_workbook)
 
-LEGACY_USER_CHOICE = Path("user_choice") / "user_choice_parameters.xlsx"
 MISS_FACTORS_FILE = "Multiline_miss_factors.csv"
 CORRELATION_FILE = "Multiline_severity_correlation_matrix.csv"
 SCENARIOS_FILE = "Multiline_loss_scenarios.csv"
@@ -56,9 +54,6 @@ SCENARIO_COLUMNS = {
 MISS_FACTOR_COLUMNS = {"lob": ("lobname", "lob"), "miss_factor": ("missfactor",)}
 DISTRIBUTION_COLUMNS = {"lob": ("lobname", "lob"), "law": ("distribution", "law")}
 
-# Legacy user_choice variables that are run-level settings (reported, not used per peril)
-LEGACY_RUN_VARIABLES = ("simulation_size", "simulation_catfile", "full_graphical_analysis", "AoC_bool")
-
 
 @dataclass
 class RawPeril:
@@ -66,9 +61,7 @@ class RawPeril:
 
     name: str
     folder: Path
-    input_format: str = ""
     parameters: dict = field(default_factory=dict)       # key -> typed value (None if invalid)
-    legacy_values: dict = field(default_factory=dict)    # legacy run-level variables
     miss_factors: dict = None                            # LoB -> float
     correlation: pd.DataFrame = None                     # labelled as in the file
     scenarios: dict = None                               # LoB -> {field: float}
@@ -216,9 +209,9 @@ def safe_folder_name(text, default="run"):
 
 
 def read_run_settings(inputs_dir, log, workbook=None):
-    """Run settings from the Run sheet of parameters.xlsx, or the defaults when the file is absent.
+    """Run settings from the Run sheet of parameters.xlsx.
 
-    Returns None when a setting is invalid (the run cannot start).
+    Returns None when parameters.xlsx is absent or a setting is invalid (the run cannot start).
     """
     inputs_dir = Path(inputs_dir)
     if workbook is None:
@@ -226,13 +219,14 @@ def read_run_settings(inputs_dir, log, workbook=None):
         if workbook is None:
             return None
     if not workbook.found:
-        log.warning(
+        log.error(
             "CHK-RUN-SETTINGS",
-            f"{PARAMETERS_FILE} not found: default run settings are used",
+            f"{PARAMETERS_FILE} not found in the input folder",
             PARAMETERS_FILE,
-            hint=f"copy templates/{PARAMETERS_FILE} into the input folder and fill it",
+            hint=f"copy templates/{PARAMETERS_FILE} into the input folder and fill it; an input folder of the "
+                 "R tool is converted once with convert_r_inputs.py (tool folder)",
         )
-        return RunSettings()
+        return None
 
     file = RUN_SHEET_LABEL
     errors_before = len(log.errors)
@@ -275,49 +269,22 @@ def read_run_settings(inputs_dir, log, workbook=None):
 
 # ------------------------------------------------------------------ peril parameters
 
-def read_legacy_user_choice(path):
-    """{variable: value} from the legacy user_choice_parameters.xlsx (columns variable / user_choice).
-
-    Only the first two columns are read: the legacy template keeps its drop-down lists
-    in far-right columns (up to XFD), which makes a full read slow.
-    """
-    workbook = load_workbook(path, read_only=True, data_only=True)
-    try:
-        values = {}
-        for variable, value in workbook.worksheets[0].iter_rows(min_row=2, max_col=2, values_only=True):
-            if isinstance(variable, str) and variable.strip():
-                values[variable.strip()] = value.strip() if isinstance(value, str) else value
-        return values
-    finally:
-        workbook.close()
-
-
 def read_peril_parameters(raw_peril, peril_row, log):
-    """Peril parameters from its row of the Perils sheet, else from the legacy user_choice file.
+    """Peril parameters from its row of the Perils sheet.
 
     peril_row: (Excel row, {key: raw value}, folder as typed) or None when the folder is not listed.
     """
-    folder = raw_peril.folder
-    if peril_row is not None:
-        row, raw, _ = peril_row
-        file, raw_peril.input_format = f"{PERILS_SHEET_LABEL} row {row}", "current"
-    elif (folder / LEGACY_USER_CHOICE).is_file():
-        file, raw_peril.input_format = LEGACY_USER_CHOICE.as_posix(), "legacy"
-        try:
-            legacy = read_legacy_user_choice(folder / LEGACY_USER_CHOICE)
-        except Exception as error:
-            log.error("CHK-FILE-FORMAT", f"cannot read the workbook ({error})", file)
-            return
-        raw = {spec.key: legacy.get(spec.legacy_name) for spec in PERIL_PARAMETER_SPECS if spec.legacy_name}
-        raw_peril.legacy_values = {name: legacy.get(name) for name in LEGACY_RUN_VARIABLES if name in legacy}
-    else:
+    if peril_row is None:
         log.error(
             "CHK-PERIL-NOT-LISTED",
             f"peril folder '{raw_peril.name}' is not listed in the {PERILS_SHEET} sheet",
             PARAMETERS_FILE,
-            hint=f"add a row with Peril folder = {raw_peril.name} in {PERILS_SHEET_LABEL}",
+            hint=f"add a row with Peril folder = {raw_peril.name} in {PERILS_SHEET_LABEL} (a peril folder of the "
+                 "R tool: convert its input folder once with convert_r_inputs.py)",
         )
         return
+    row, raw, _ = peril_row
+    file = f"{PERILS_SHEET_LABEL} row {row}"
     raw_peril.parameters = {
         spec.key: convert_parameter(spec, raw.get(spec.key), log, file)
         for spec in PERIL_PARAMETER_SPECS
@@ -552,7 +519,6 @@ def assemble_peril(raw_peril):
     return PerilInputs(
         name=raw_peril.name,
         folder=raw_peril.folder,
-        input_format=raw_peril.input_format,
         parameters=parameters,
         lobs=lobs,
         correlation=correlation,
@@ -568,7 +534,7 @@ def peril_folder(peril_dir, inputs_dir):
 def peril_name(peril_dir, inputs_dir):
     """Name of a peril (and of its output folder): its folder path relative to the input folder,
     with forward slashes; the name of the input folder when the input folder is itself the peril
-    folder (a legacy R input folder run as it is)."""
+    folder (Peril folder "." in the Perils sheet)."""
     folder = peril_folder(peril_dir, inputs_dir)
     return (Path(inputs_dir).resolve().name or "peril") if folder == "." else folder
 
@@ -637,20 +603,11 @@ def load_perils(inputs_dir, peril_dirs, settings, workbook, run_log):
 def find_peril_dirs(inputs_dir):
     """Return the peril folders found anywhere under inputs_dir, sorted by path.
 
-    A peril folder holds Multiline_miss_factors.csv (or, legacy format, the file
-    user_choice/user_choice_parameters.xlsx).
+    A peril folder holds Multiline_miss_factors.csv.
     """
     inputs_dir = Path(inputs_dir)
-    markers = [*inputs_dir.rglob(MISS_FACTORS_FILE), *inputs_dir.rglob(LEGACY_USER_CHOICE.name)]
-    peril_dirs = set()
-    for marker in markers:
-        if SNAPSHOT_DIR in marker.relative_to(inputs_dir).parts:
-            continue
-        if marker.name == MISS_FACTORS_FILE:
-            peril_dirs.add(marker.parent)
-        elif marker.parent.name == LEGACY_USER_CHOICE.parent.name:
-            peril_dirs.add(marker.parent.parent)
-    return sorted(peril_dirs)
+    return sorted({marker.parent for marker in inputs_dir.rglob(MISS_FACTORS_FILE)
+                   if SNAPSHOT_DIR not in marker.relative_to(inputs_dir).parts})
 
 
 def load_folder(inputs_dir, log=None):

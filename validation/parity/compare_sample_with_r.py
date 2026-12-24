@@ -11,8 +11,8 @@ folder written by validation/generators/generate_sample_inputs.py). For each per
   2. R run: the legacy R tool, unchanged (paths patched as validation/parity/run_r_reference.py does);
   3. Python run: the whole Python tool on a copy of the input folder holding this peril only;
   4. comparisons, each with a status and an explanation:
-       - inputs: Python reads the legacy copy (as R reads it) and the Python format to the
-         same values; R's copy of its inputs is byte-identical to the inputs;
+       - inputs: the R copy (as R reads it), converted with the conversion tool, and the Python
+         format read to the same values; R's copy of its inputs is byte-identical to the inputs;
        - R vs Python, deterministic (exact): frequency, law and ReMetrica parameters of
          every LoB, fitting error of every law, catfile name, columns, model and event IDs;
        - R vs Python, random (z-scores of two independent simulations, |z| <= 4.5): catfile
@@ -56,6 +56,7 @@ import paths  # noqa: E402
 REPO = paths.REPO_DIR
 
 import compare_end_to_end_with_r as e2e  # noqa: E402
+from converted_inputs import converted  # noqa: E402
 from run_r_reference import ENTRY_SCRIPTS, patch_script  # noqa: E402
 
 from multiline.common.issues import IssueLog  # noqa: E402
@@ -244,7 +245,8 @@ def run_python(source_dir, folder, peril_row, run_values, work):
 def compare_inputs(peril, legacy_dir, python_inputs, folder, r_out):
     section = "1. Inputs"
     rows = []
-    legacy, legacy_log = load_peril(legacy_dir, legacy_dir.parent)
+    r_converted = converted(legacy_dir)          # the tool reads the current format only
+    legacy, legacy_log = load_peril(r_converted, r_converted)
     new, new_log = load_peril(python_inputs / folder, python_inputs)
     if legacy is None or new is None:
         return [row(section, peril, "read", "both formats readable", "readable", "error", UNEXPLAINED,

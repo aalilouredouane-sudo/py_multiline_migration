@@ -13,8 +13,9 @@ from multiline.common.issues import IssueLog
 from multiline.common.model import SIMULATION_SEED, SeverityLaw, parse_severity_law
 from multiline.common.referential import (CURRENCIES, ENTITIES, PERILS, REFERENTIAL, ZONES, canonical_name, code_of,
                                           resolve_code)
-from multiline.inputs.legacy import convert_legacy_inputs
-from multiline.inputs.parameters import PERILS_FIRST_ROW, PERILS_KEY_ROW, read_parameters_workbook
+from multiline.inputs.legacy import LEGACY_USER_CHOICE, convert_legacy_inputs, read_legacy_user_choice
+from multiline.inputs.parameters import (PERIL_PARAMETER_SPECS, PERILS_FIRST_ROW, PERILS_KEY_ROW,
+                                         read_parameters_workbook)
 from multiline.inputs.reading import find_peril_dirs, load_peril, read_run_settings
 from tests.builders import BASE_CUSTOM, BASE_LOBS, BASE_PARAMETERS, update_parameters_workbook, write_peril, write_run_settings
 from tests.evidence import TraceableTestCase
@@ -121,25 +122,35 @@ class InputsTest(TraceableTestCase):
             self.check_equal(f"{name}: law", peril.lobs[name].severity_law, parse_severity_law(BASE_LOBS[name]["law"]))
             self.check_equal(f"{name}: RP2 loss", peril.lobs[name].scenario.loss_2, BASE_LOBS[name]["loss2"])
 
-    def test_legacy_and_current_formats_are_equivalent(self):
-        """[INP-012] Legacy and current input formats give identical inputs
+    def test_conversion_keeps_every_value(self):
+        """[INP-012] The conversion of an R input folder keeps every value
 
-        Purpose: entities can keep their R inputs; the conversion tool must not change any value.
-        Source: generated test cases tests/data/inputs (legacy R format) converted with
-            multiline.legacy.convert_legacy_inputs.
-        Expected: every peril of the 3 test cases reads without error in both formats, with
-            identical PerilInputs.
+        Purpose: the tool reads the current format only; the last R input folder is converted
+            once (transition year) and the conversion must not change any value.
+        Source: generated test cases tests/data/inputs (R format) converted with
+            multiline.inputs.legacy.convert_legacy_inputs; R user_choice variables.
+        Expected: every peril of the 3 test cases reads without error once converted; each peril
+            parameter equals its user_choice value (names in their current spelling); the CSV
+            files are copied byte for byte.
         """
         for case in ("multi_peril", "multi_lob", "mixed"):
             converted = self.folder / case
             convert_legacy_inputs(INPUTS_DIR / case, converted)
             for peril_dir in find_peril_dirs(INPUTS_DIR / case):
-                legacy = self.load(peril_dir)
+                where = f"{case}/{peril_dir.name}"
+                legacy = read_legacy_user_choice(peril_dir / LEGACY_USER_CHOICE)
                 current = self.load(converted / peril_dir.name)
-                self.check_equal(f"{case}/{peril_dir.name}: formats", (legacy.input_format, current.input_format),
-                                 ("legacy", "current"))
-                self.check_true(f"{case}/{peril_dir.name}: identical inputs",
-                                peril_signature(legacy) == peril_signature(current))
+                for spec in PERIL_PARAMETER_SPECS:
+                    if not spec.legacy_name or spec.legacy_name not in legacy:
+                        continue
+                    value = legacy[spec.legacy_name]
+                    expected = canonical_name(spec.key, value) if spec.key in REFERENTIAL else float(value)
+                    actual = getattr(current.parameters, spec.key)
+                    self.check_equal(f"{where}: {spec.key}", actual if spec.key in REFERENTIAL else float(actual),
+                                     expected)
+                for csv_file in sorted(peril_dir.glob("*.csv")):
+                    self.check_true(f"{where}: {csv_file.name} copied unchanged",
+                                    csv_file.read_bytes() == (converted / peril_dir.name / csv_file.name).read_bytes())
 
     def test_severity_law_spellings(self):
         """[INP-013] Severity law names are accepted in their usual spellings
@@ -235,22 +246,20 @@ class InputsTest(TraceableTestCase):
             self.check_true(f"{parameter}: codes defined", all(code for code in names.values()))
 
     def test_run_settings(self):
-        """[INP-016] Run settings are read from the Run sheet of parameters.xlsx, with defaults when absent
+        """[INP-016] Run settings are read from the Run sheet of parameters.xlsx, which is required
 
         Purpose: entities set the run options in the input folder, never in the code; the seed
             is fixed and cannot be changed by the user.
         Source: migration decisions of 2026-12-20 (no parameter in main.py; fixed seed not
             editable; outputs always comma / dot); multiline/inputs/parameters.py specs.
-        Expected: without parameters.xlsx, defaults (1,000,000 / 50,000 years) and a warning;
-            with the file, the values of its Run sheet, the output folder and the previous year
+        Expected: without parameters.xlsx, no settings and a CHK-RUN-SETTINGS error (the run
+            cannot start); with the file, the values of its Run sheet, the output folder and the previous year
             folder resolved relative to the input folder, without warning; no seed and no CSV format in
             the settings, a "seed" row added by hand is ignored, the seed stays SIMULATION_SEED.
         """
         log = IssueLog()
-        settings = read_run_settings(self.folder, log)
-        self.check_equal("defaults: simulated years", settings.simulated_years, 1_000_000)
-        self.check_equal("defaults: catfile years", settings.catfile_years, 50_000)
-        self.check_equal("defaults: warning", log.codes("WARNING"), {"CHK-RUN-SETTINGS"})
+        self.check_equal("no parameters.xlsx: no settings", read_run_settings(self.folder, log), None)
+        self.check_equal("no parameters.xlsx: error", log.codes("ERROR"), {"CHK-RUN-SETTINGS"})
 
         write_run_settings(self.folder, {"run_name": "test", "output_folder": "../results", "simulated_years": 200_000,
                                          "catfile_years": 10_000, "plots": "No",
@@ -309,14 +318,14 @@ class InputsTest(TraceableTestCase):
         """[INP-024] Perils sheet rows are matched to the folders whatever the path spelling
 
         Purpose: entities type folder paths by hand (Windows backslashes, other case, ./
-            prefix, nested folders); the row of the Perils sheet must still be found, and it
-            has priority over a legacy user_choice file left in the folder.
+            prefix, nested folders); the row of the Perils sheet must still be found, and a
+            user_choice file of the R tool left in the folder is ignored.
         Source: migration decision of 2026-12-21 (single parameters.xlsx); multiline/inputs/reading.py
             (folder_key).
         Expected: "./Aviation", "ENTITY1\\marine\\" and "entity1/Hull Cover" match the
             folders Aviation, Entity1/Marine and Entity1/Hull Cover: the three perils load with
-            the current format and the target years of their rows (2028, 2029, 2030), although
-            Entity1/Marine also holds a legacy user_choice file with target year 2027.
+            the target years of their rows (2028, 2029, 2030), although Entity1/Marine also
+            holds an R user_choice file with target year 2027.
         """
         inputs = self.folder / "inputs"
         write_peril(inputs / "Aviation", listed=False)
@@ -333,7 +342,6 @@ class InputsTest(TraceableTestCase):
         for name, year in expected.items():
             peril, log = load_peril(found[name], inputs)
             self.check_true(f"{name}: loaded", peril is not None, [i.describe() for i in log.errors])
-            self.check_equal(f"{name}: format", peril.input_format, "current")
             self.check_equal(f"{name}: target year of its row", peril.parameters.target_year, year)
 
     def test_parameter_value_conversions(self):
@@ -410,7 +418,6 @@ class ConversionTest(TraceableTestCase):
                 peril, log = load_peril(peril_dir, target)
                 self.check_true(f"{peril_dir.name}: loads without error", peril is not None,
                                 [i.describe() for i in log.errors])
-                self.check_equal(f"{peril_dir.name}: current format", peril.input_format, "current")
             self.check_true("report lines", len(report) == 5, report)
             with self.assertRaises(Exception):
                 convert_legacy_inputs(legacy, target)

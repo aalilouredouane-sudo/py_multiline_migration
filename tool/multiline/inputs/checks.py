@@ -18,7 +18,6 @@ tests). ERROR blocks the peril, WARNING is reported and the run continues.
     CHK-CUSTOM-TABLE       custom percentile table well formed
     CHK-FREQUENCY          warning: variance below the mean (Poisson used)
     CHK-EVENT-IDS          event ID range valid and large enough
-    CHK-LEGACY-AOC         warning: legacy AoC request ignored
     CHK-CATFILE-NAME       two perils would write the same catfile
 """
 
@@ -244,11 +243,6 @@ def check_parameters(raw, log):
     first, last = p.get("first_event_id"), p.get("last_event_id")
     if first is not None and last is not None and last <= first:
         log.error("CHK-EVENT-IDS", f"last event ID ({last}) must be greater than the first ({first})", file)
-    aoc = raw.legacy_values.get("AoC_bool")
-    if isinstance(aoc, str) and aoc.strip().lower() == "yes":
-        log.warning("CHK-LEGACY-AOC", "AoC_bool = Yes is not used: the year-on-year analysis is run when the cell "
-                    "'Previous year input folder' of the Run sheet of parameters.xlsx is filled",
-                    "user_choice_parameters.xlsx", hint="fill this cell with the input folder of the previous year")
 
 
 def check_peril(raw, log):

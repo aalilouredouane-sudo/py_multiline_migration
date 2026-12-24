@@ -203,7 +203,7 @@ def _run(inputs_dir, output_dir, workers=None):
     logger.info(f"Outputs: {output_dir}")
     if settings is None:
         log_issues(logger, "parameters", run_log)
-        logger.error("Run stopped: fix the Run sheet of parameters.xlsx first.")
+        logger.error("Run stopped: fix parameters.xlsx first (see above).")
         return 1
     logger.info(f"Run settings ({settings.source}): {settings.simulated_years:,} simulated years, "
                 f"{settings.catfile_years:,} catfile years, seed {SIMULATION_SEED} (fixed)")
@@ -233,7 +233,7 @@ def _run(inputs_dir, output_dir, workers=None):
     log_issues(logger, "parameters", run_log)
     for name, (peril, log) in perils.items():
         status = peril_status(peril, log)
-        detail = f"{len(peril.lobs)} LoB(s), {peril.input_format} format" if peril else "skipped"
+        detail = f"{len(peril.lobs)} LoB(s)" if peril else "skipped"
         logger.info(f"- {name}: {status} ({detail}, {len(log.errors)} error(s), {len(log.warnings)} warning(s))")
         log_issues(logger, name, log)
     previous_year = read_previous_year(settings, perils, inputs_dir, logger)

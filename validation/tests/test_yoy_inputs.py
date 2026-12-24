@@ -120,7 +120,8 @@ class TestPreviousYearInputs(TraceableTestCase):
             user_choice variables simulation_size and simulation_catfile.
         Expected: the legacy folder given as it is -> YOY-FOLDER error pointing to the conversion
             tool, no year-on-year; a legacy peril folder not listed in a current parameters.xlsx ->
-            not used (YOY-FOLDER), YOY-PREVIOUS-INPUTS; once converted: matched, same inputs as
+            not used (CHK-PERIL-NOT-LISTED pointing to the conversion tool), YOY-PREVIOUS-INPUTS;
+            once converted: matched, same inputs as
             the same peril written in the current format, run settings of the R run (500,000 /
             25,000 years) taken from the converted Run sheet, no issue.
         """
@@ -139,8 +140,10 @@ class TestPreviousYearInputs(TraceableTestCase):
         write_run_settings(legacy)  # current parameters.xlsx, the peril left in the legacy format
         _, result = self.previous_year(legacy)
         self.check_equal("unlisted legacy peril: run", result.run_log.codes("ERROR"), {"YOY-PREVIOUS-INPUTS"})
-        self.check_equal("unlisted legacy peril: not used", result.previous["Aviation"][1].codes("ERROR"),
-                         {"YOY-FOLDER"})
+        unlisted = result.previous["Aviation"]
+        self.check_equal("unlisted legacy peril: not used", (unlisted[0], unlisted[1].codes("ERROR")),
+                         (None, {"CHK-PERIL-NOT-LISTED"}))
+        self.check_true("unlisted legacy peril: conversion hint", "convert_r_inputs" in unlisted[1].errors[0].hint)
         (legacy / "parameters.xlsx").unlink()
 
         convert_legacy_inputs(legacy, self.previous)
@@ -148,7 +151,6 @@ class TestPreviousYearInputs(TraceableTestCase):
         _, result = self.previous_year()
         matched = result.perils["Aviation"]
         _, reference = load_folder(self.root / "current_format")
-        self.check_equal("converted N-1 format", matched.peril.input_format, "current")
         self.check_true("same inputs as the current format",
                         peril_signature(matched.peril) == peril_signature(reference["Aviation"][0]))
         self.check_equal("N-1 run settings", (matched.simulated_years, matched.catfile_years), (500_000, 25_000))

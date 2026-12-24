@@ -53,8 +53,8 @@ PHASES = [
         "name": "Inputs and checks",
         "scope": (
             "Reading of the input folder: single workbook parameters.xlsx (sheet Run for the run settings, "
-            "sheet Perils with one row per peril folder), CSV files in any regional format, legacy R inputs "
-            "converted, every input keyed by LoB name, all consistency checks with clear messages, "
+            "sheet Perils with one row per peril folder), CSV files in any regional format, R input folders "
+            "converted once (convert_r_inputs.py, the run reads the current format only), every input keyed by LoB name, all consistency checks with clear messages, "
             "a faulty peril skipped while the others go on, frequency model of the peril and of each LoB."
         ),
         "python": ["multiline/inputs/parameters.py", "multiline/inputs/reading.py", "multiline/inputs/csv_format.py",
@@ -66,8 +66,8 @@ PHASES = [
                   + _ids("APP", [2, 4, 5, 6, 7]) + _ids("FRQ", [1, 2, 3, 4]) + ["BUG-001"]),
         "r_coverage": [
             ("PS6_multiline_main_eframe_Local.R", "loop over the peril folders, user_choice_parameters.xlsx (cols 1:3)",
-             "workbooks.py / inputs.read_parameters: one row per peril in parameters.xlsx", "Replaced",
-             "one workbook for the whole run; the legacy user_choice file is still read", "INP-016, INP-017, INP-019..INP-022, INP-024, CHK-025, CHK-026, APP-002, APP-007"),
+             "inputs/parameters.py, inputs/reading.py read_parameters: one row per peril in parameters.xlsx", "Replaced",
+             "one workbook for the whole run; a user_choice file is converted once, never read by the run", "INP-012, INP-016, INP-017, INP-019..INP-022, INP-024, CHK-021, CHK-025, CHK-026, APP-002, APP-007"),
             ("PS6_multiline_main_eframe_Local.R", "switch mappings: entity, sub-entity, peril, zone, currency, unit, date format",
              "referential.py (lists, codes) + workbook drop-downs", "Replaced",
              "entity, zone and currency are free values; the peril is checked; legal entity and Billions removed",
@@ -89,9 +89,9 @@ PHASES = [
              "every input keyed by LoB name", "Fixed", "BUG-001", "BUG-001"),
             ("1-datatreatment.R", "PML from Limit, custom PMLs added", "inputs.assemble_peril", "Migrated", "", "INP-012, INP-018"),
             ("1-datatreatment.R", "lines 155-330: AoC N-1 inputs",
-             "CHK-LEGACY-AOC (legacy AoC_bool not used, see phase 8)", "Replaced",
-             "the year-on-year analysis is asked for in parameters.xlsx; a legacy AoC request points to it",
-             "CHK-021"),
+             "year-on-year analysis (phase 8)", "Replaced",
+             "the year-on-year analysis is asked for in parameters.xlsx; AoC_bool is not converted",
+             "YOY-002"),
             ("1-datatreatmentfunctions.R", "treatment.scenarios, apply_filters_scenarios, scenario.check.*, checkLowLevel, checkDateFormat",
              "-", "Dropped (dead code)", "never called by the R tool", "-"),
             ("-", "checks absent from R: correlation shape / symmetry / diagonal / range / PSD, numbers, "

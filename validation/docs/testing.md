@@ -28,7 +28,7 @@ identifier is used twice.
 | `TST` | test framework itself |
 | `APP` | entry point, run orchestration, robustness |
 | `REF` | integrity of the frozen R reference extracts |
-| `INP` | input reading (formats, auto-detection, legacy files) |
+| `INP` | input reading (formats, auto-detection, conversion of R input folders) |
 | `CHK` | input checks (blocking errors and warnings) |
 | `DST` | probability distributions |
 | `FRQ` | frequency calibration |
@@ -62,7 +62,9 @@ python -m unittest discover tests -v  # plain unittest, nothing stored
 ## R reference data
 
 The parity tests compare against outputs of the legacy R tool on the generated test
-cases, without needing R at test time:
+cases, without needing R at test time. The test cases are in the R format (R reads them);
+the Python tool reads the current format only, so the tests and parity scripts convert them
+first with the conversion tool of the tool folder (`validation/converted_inputs.py`):
 
 1. `python3 tests/data/generate_test_inputs.py` generates `tests/data/inputs/<case>/<peril>/`.
 2. `python3 validation/parity/run_r_reference.py all` runs the R tool (patched paths only) into

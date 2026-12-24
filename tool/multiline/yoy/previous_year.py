@@ -207,11 +207,6 @@ def _read_folder(result, inputs_dir):
     sheet_log = IssueLog()
     result.previous = load_perils(folder, peril_dirs, previous_settings, workbook, sheet_log)
     _copy_issues(sheet_log, log, "previous year parameters.xlsx", errors_as_warnings=True)
-    for name, (peril, peril_log) in result.previous.items():
-        if peril is not None and peril.input_format != "current":
-            peril_log.error("YOY-FOLDER", f"peril folder '{name}' is not listed in the Perils sheet of the previous "
-                            "year parameters.xlsx (legacy format): not used", hint=CONVERT_HINT)
-            result.previous[name] = (None, peril_log)
     return True
 
 

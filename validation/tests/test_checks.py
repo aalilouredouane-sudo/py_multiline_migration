@@ -6,15 +6,17 @@ import unittest
 from pathlib import Path
 
 from multiline.common.issues import IssueLog
+from multiline.common.model import RunSettings
 from multiline.inputs.checks import check_run_inputs
 from multiline.inputs.parameters import PERILS_FIRST_ROW, build_parameters_workbook
 from multiline.inputs.reading import find_peril_dirs, load_folder, load_peril, read_run_settings
+from converted_inputs import converted_test_cases
 from tests.builders import (
     BASE_CUSTOM, BASE_LOBS, BASE_PARAMETERS, default_correlation, modified_lobs, write_peril, write_run_settings,
 )
 from tests.evidence import TraceableTestCase
 
-INPUTS_DIR = Path(__file__).resolve().parent / "data" / "inputs"
+INPUTS_DIR = converted_test_cases()
 WORKERS_COMP = {"law": "Weibull", "threshold": 2e5, "rp1": 50, "loss1": 1e6, "rp2": 200, "loss2": 5e6,
                 "pml": 3e7, "mf": 0.5}
 
@@ -93,8 +95,8 @@ class ChecksTest(TraceableTestCase):
         Source: R required files (1-datatreatment.R list.files_scenario); multiline/inputs/reading.py.
         Expected: CHK-FILE-MISSING for a missing miss-factor file, for a scenario file without
             Distributions_LoB.csv, and when no severity file is given; CHK-PERIL-NOT-LISTED
-            (naming the folder) for a peril folder neither listed in the Perils sheet of
-            parameters.xlsx nor holding a legacy user_choice file.
+            (naming the folder) for a peril folder not listed in the Perils sheet of
+            parameters.xlsx.
         """
         _, log = self.issues(omit={"Multiline_miss_factors.csv"})
         self.expect(log, "CHK-FILE-MISSING")
@@ -416,21 +418,30 @@ class ChecksTest(TraceableTestCase):
         self.expect(log, "CHK-EVENT-IDS")
         peril, log = self.issues(parameters={"last_event_id": 1000})
         perils = {"peril": (peril, log)}
-        check_run_inputs(read_run_settings(self.folder / "none", IssueLog()), perils)
+        check_run_inputs(RunSettings(), perils)
         self.expect(log, "CHK-EVENT-IDS", text="too small")
 
-    def test_legacy_aoc_request(self):
-        """[CHK-021] A legacy AoC request is reported as not used
+    def test_r_input_folder_is_refused(self):
+        """[CHK-021] An input folder of the R tool is refused with the conversion hint
 
-        Purpose: the year-on-year analysis replaces the R AoC and is asked for in parameters.xlsx;
-            users asking for the AoC in user_choice must be told where to ask for it.
-        Source: legacy user_choice variable AoC_bool; tool/docs/yoy.md (previous year folder in the
-            Run sheet).
-        Expected: CHK-LEGACY-AOC warning naming the cell 'Previous year input folder', no error.
+        Purpose: the tool reads the current format only (decision of 2026-12-23); an entity
+            giving its R input folder must be told how to convert it, not get odd errors.
+        Source: tool/convert_r_inputs.py; R user_choice/user_choice_parameters.xlsx.
+        Expected: an R input folder (no parameters.xlsx) -> no run settings, CHK-RUN-SETTINGS
+            error pointing to convert_r_inputs.py; an R peril folder copied into a current input
+            folder without its row of the Perils sheet -> CHK-PERIL-NOT-LISTED pointing to
+            convert_r_inputs.py, its user_choice file not read.
         """
-        _, log = self.issues(legacy=True, legacy_extra={"AoC_bool": "Yes"})
-        self.expect(log, "CHK-LEGACY-AOC", severity="WARNING", text="Previous year input folder")
-        self.check_equal("errors", log.errors, [])
+        folder = write_peril(self.folder / "r_inputs" / "Aviation", legacy=True)
+        (folder.parent / "parameters.xlsx").unlink(missing_ok=True)
+        log = IssueLog()
+        self.check_equal("R folder: no run settings", read_run_settings(folder.parent, log), None)
+        self.expect(log, "CHK-RUN-SETTINGS", text="not found")
+        self.check_true("R folder: conversion hint", "convert_r_inputs" in log.errors[0].hint, log.errors[0].hint)
+
+        _, log = self.issues(legacy=True)
+        self.expect(log, "CHK-PERIL-NOT-LISTED")
+        self.check_true("R peril: conversion hint", "convert_r_inputs" in log.errors[0].hint, log.errors[0].hint)
 
     def test_catfile_names_must_differ(self):
         """[CHK-022] Two perils cannot write the same catfile
@@ -444,12 +455,12 @@ class ChecksTest(TraceableTestCase):
         first, log_a = self.issues()
         second, log_b = self.issues()
         perils = {"a": (first, log_a), "b": (second, log_b)}
-        check_run_inputs(read_run_settings(self.folder / "none", IssueLog()), perils)
+        check_run_inputs(RunSettings(), perils)
         self.expect(log_a, "CHK-CATFILE-NAME")
         self.expect(log_b, "CHK-CATFILE-NAME")
         third, log_c = self.issues(parameters={"zone": "WORLDWIDE"})
         first, log_a = self.issues()
-        check_run_inputs(read_run_settings(self.folder / "none", IssueLog()), {"a": (first, log_a), "c": (third, log_c)})
+        check_run_inputs(RunSettings(), {"a": (first, log_a), "c": (third, log_c)})
         self.check_equal("different zones: errors", log_a.errors + log_c.errors, [])
 
     def test_run_settings_checks(self):

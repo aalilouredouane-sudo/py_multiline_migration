@@ -12,11 +12,12 @@ from pathlib import Path
 import paths
 from multiline.inputs.reading import find_peril_dirs
 from multiline.run.orchestration import run
+from converted_inputs import converted_test_cases
 from tests.builders import modified_lobs, write_peril, write_run_settings
 from tests.evidence import TraceableTestCase
 
 REPO_DIR = paths.REPO_DIR
-INPUTS_DIR = paths.TEST_DATA_DIR / "inputs"
+INPUTS_DIR = converted_test_cases()
 
 EXPECTED_PERILS = {
     "mixed": ["Aviation", "Construction", "Health-PA-WC", "Marine"],
@@ -129,7 +130,7 @@ class TestPipeline(TraceableTestCase):
 
         Purpose: run settings apply to every peril; the run must not start with wrong settings.
         Source: multiline/run/orchestration.py; CHK-RUN-SETTINGS.
-        Expected: exit code 1, the error and "fix the Run sheet of parameters.xlsx" in the log, no exception.
+        Expected: exit code 1, the error and "fix parameters.xlsx" in the log, no exception.
         """
         with tempfile.TemporaryDirectory() as tmp:
             inputs = Path(tmp) / "inputs"
@@ -140,7 +141,7 @@ class TestPipeline(TraceableTestCase):
             self.check_equal("exit code", exit_code, 1)
             text = " ".join(logs.output)
             self.check_true("settings error logged", "CHK-RUN-SETTINGS" in text, text)
-            self.check_true("instruction logged", "fix the Run sheet of parameters.xlsx" in text, text)
+            self.check_true("instruction logged", "fix parameters.xlsx" in text, text)
 
 
     def test_perils_sheet_errors_do_not_stop_valid_perils(self):

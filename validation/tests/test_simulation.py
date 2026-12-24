@@ -27,13 +27,14 @@ from multiline.simulation.losses import (CURVE_RETURN_PERIODS, SimulationResult,
                                          simulate_peril)
 from multiline.simulation.random_streams import (RandomStreams, STREAM_COUNTS, STREAM_MISS, STREAM_SEVERITY, lob_key,
                                                  peril_seed, simulate_counts)
+from converted_inputs import converted_test_cases
 from tests.builders import BASE_CUSTOM, modified_lobs, write_peril, write_run_settings
 from tests.evidence import TraceableTestCase
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 R_REFERENCE = DATA_DIR / "r_reference"
 R_SIMULATION = R_REFERENCE / "simulation"
-TEST_INPUTS = DATA_DIR / "inputs"
+TEST_INPUTS = converted_test_cases()
 Z_BOUND = 4.5
 R_YEARS = 1_000_000          # simulation size of the R test runs
 CHECK_RETURN_PERIODS = (5, 10, 20, 25, 50, 100, 200, 250, 500, 1000)

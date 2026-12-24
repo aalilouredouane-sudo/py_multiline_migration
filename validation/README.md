@@ -12,12 +12,13 @@ validation/
 ├── paths.py                  # folders of the repository (tool, templates, outputs, R tool)
 ├── run_tests.py              # runs every test, writes the catalogue and the test report
 ├── build_evidence_package.py # evidence package per migration phase (Excel + Word)
+├── converted_inputs.py       # R input folders converted to the current format for the Python tool
 ├── tests/                    # traceable tests (rules in docs/testing.md)
 │   ├── evidence.py           # documented test case recording numerical evidence
 │   ├── phases.py             # migration phases: their tests and their coverage of the R tool
 │   ├── builders.py           # synthetic input folders for the tests
 │   ├── test_*.py
-│   └── data/                 # test input cases and frozen extracts of the R outputs
+│   └── data/                 # test input cases (R format) and frozen extracts of the R outputs
 ├── parity/                   # comparisons with the R tool (Python drivers and R scripts)
 ├── generators/               # sample input folders (with and without previous year)
 ├── studies/                  # year-on-year studies (standalone steps, sensitivity, order)

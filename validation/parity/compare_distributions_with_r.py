@@ -39,6 +39,7 @@ from openpyxl import load_workbook  # noqa: E402
 from openpyxl.styles import Alignment, Font, PatternFill  # noqa: E402
 from openpyxl.utils import get_column_letter  # noqa: E402
 
+from converted_inputs import converted_test_cases  # noqa: E402
 from multiline import __version__  # noqa: E402
 from multiline.frequency.laws import FrequencyModel, NEGATIVE_BINOMIAL, POISSON, peril_frequency, thin  # noqa: E402
 from multiline.inputs.reading import find_peril_dirs, load_peril  # noqa: E402
@@ -505,7 +506,7 @@ def compare(requests, r_values, severities, frequencies):
 def r_run_rows():
     data = paths.TEST_DATA_DIR
     rows = []
-    for case_dir in sorted((data / "inputs").iterdir()):
+    for case_dir in sorted(converted_test_cases().iterdir()):     # R format, converted for the Python tool
         for peril_dir in find_peril_dirs(case_dir):
             reference = data / "r_reference" / case_dir.name / peril_dir.name
             backtest = pd.read_csv(reference / "scenario_backtest.csv").set_index("LoB")

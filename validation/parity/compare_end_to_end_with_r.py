@@ -62,6 +62,7 @@ from openpyxl import load_workbook  # noqa: E402
 from openpyxl.styles import Alignment, Font, PatternFill  # noqa: E402
 from openpyxl.utils import get_column_letter  # noqa: E402
 
+from converted_inputs import converted  # noqa: E402
 from multiline import __version__  # noqa: E402
 from multiline.inputs.csv_format import parse_number, read_csv_table  # noqa: E402
 from multiline.run.orchestration import run  # noqa: E402
@@ -350,9 +351,10 @@ def compare_correlations(case, peril, r_reporting, py_dir, events_r, events_py):
 # ------------------------------------------------------------------------------- one case
 
 def run_python(case_dir, output):
-    """Whole Python tool on the inputs of an R reference run (console output kept out of the way)."""
+    """Whole Python tool on the inputs of an R reference run, converted once to the current format
+    (tool/convert_r_inputs.py) as an entity does (console output kept out of the way)."""
     with redirect_stderr(io.StringIO()):
-        exit_code = run(case_dir / "inputs", output_dir=output)
+        exit_code = run(converted(case_dir / "inputs"), output_dir=output)
     return exit_code
 
 

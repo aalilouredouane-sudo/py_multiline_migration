@@ -13,6 +13,7 @@ from multiline.inputs.reading import find_peril_dirs, load_peril
 from multiline.severity.laws import (Custom, GeneralizedPareto, Lognormal, ParetoRightTruncated, Weibull,
                                      from_r_parameters)
 from multiline.severity.oep import oep_loss, oep_return_period
+from converted_inputs import converted_test_cases
 from tests.evidence import TraceableTestCase
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -449,7 +450,7 @@ class ParityWithRRunsTest(TraceableTestCase):
             (relative; R values written with 15 significant digits).
         """
         compared = 0
-        for case_dir in sorted((DATA_DIR / "inputs").iterdir()):
+        for case_dir in sorted(converted_test_cases().iterdir()):
             for peril_dir in find_peril_dirs(case_dir):
                 reference = DATA_DIR / "r_reference" / case_dir.name / peril_dir.name
                 backtest = pd.read_csv(reference / "scenario_backtest.csv").set_index("LoB")

@@ -72,9 +72,8 @@ A custom LoB that stays custom takes its new table at step 6.
   readers and checked by the existing checks. **No R-specific code in the year-on-year analysis**
   (decision of 2026-12-23): for the first YoY after the R tool, the last R input folder is converted
   once with `tool/convert_r_inputs.py` (its `simulation_size` and `simulation_catfile` go to
-  the Run sheet); a legacy folder given as it is gets the error YOY-FOLDER with this hint. At the
-  final clean-up, the legacy reading leaves the package too (N run): only the conversion tool keeps
-  the R format.
+  the Run sheet); a legacy folder given as it is gets the error YOY-FOLDER with this hint. The N run
+  does not read the R format either (decision of 2026-12-23): only the conversion tool keeps it.
 * **Published N-1 figures (step 0a, decision of 2026-12-23)**: computed from the **N-1 catfile**
   (ReMetrica format, whatever tool wrote it); compared with the N-1 report of the Python tool
   when available, the catfile prevailing and a gap giving a warning. The R Result Report is not

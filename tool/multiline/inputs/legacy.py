@@ -10,14 +10,35 @@ automatically).
 import shutil
 from pathlib import Path
 
+from openpyxl import load_workbook
+
 from multiline.common.referential import REFERENTIAL, canonical_name
 from multiline.inputs.parameters import (FOLDER_KEY, PARAMETERS_FILE, PERIL_PARAMETER_SPECS, RUN_SETTING_SPECS,
                                          build_parameters_workbook)
-from multiline.inputs.reading import LEGACY_USER_CHOICE, read_legacy_user_choice
+
+
+LEGACY_USER_CHOICE = Path("user_choice") / "user_choice_parameters.xlsx"
 
 
 class ConversionError(RuntimeError):
     pass
+
+
+def read_legacy_user_choice(path):
+    """{variable: value} from the legacy user_choice_parameters.xlsx (columns variable / user_choice).
+
+    Only the first two columns are read: the legacy template keeps its drop-down lists
+    in far-right columns (up to XFD), which makes a full read slow.
+    """
+    workbook = load_workbook(path, read_only=True, data_only=True)
+    try:
+        values = {}
+        for variable, value in workbook.worksheets[0].iter_rows(min_row=2, max_col=2, values_only=True):
+            if isinstance(variable, str) and variable.strip():
+                values[variable.strip()] = value.strip() if isinstance(value, str) else value
+        return values
+    finally:
+        workbook.close()
 
 
 def _peril_values(legacy):

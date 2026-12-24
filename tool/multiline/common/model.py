@@ -102,7 +102,6 @@ class PerilParameters:
 class PerilInputs:
     name: str                 # peril folder name
     folder: Path
-    input_format: str         # "current" (row of parameters.xlsx) or "legacy" (user_choice)
     parameters: PerilParameters
     lobs: dict                # LoB name -> LobInputs, sorted by name
     correlation: pd.DataFrame  # index and columns = LoB names, sorted by name

@@ -8,6 +8,7 @@ import pandas as pd
 
 from multiline.frequency.laws import NEGATIVE_BINOMIAL, POISSON, minimum_return_period, peril_frequency, thin
 from multiline.inputs.reading import find_peril_dirs, load_peril
+from converted_inputs import converted_test_cases
 from tests.evidence import TraceableTestCase
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -32,7 +33,7 @@ class FrequencyTest(TraceableTestCase):
         Expected: same law for every peril of the 3 test cases; parameters equal to R within
             1e-12 (relative).
         """
-        for case_dir in sorted((DATA_DIR / "inputs").iterdir()):
+        for case_dir in sorted(converted_test_cases().iterdir()):
             for peril_dir in find_peril_dirs(case_dir):
                 label = f"{case_dir.name}/{peril_dir.name}"
                 reference = pd.read_csv(DATA_DIR / "r_reference" / case_dir.name / peril_dir.name / "frequency.csv")
@@ -52,7 +53,7 @@ class FrequencyTest(TraceableTestCase):
         Expected: same law and parameters (Poisson mean, NegBin r and p) as R for every scenario
             LoB of the 3 test cases, within 1e-12 (relative).
         """
-        for case_dir in sorted((DATA_DIR / "inputs").iterdir()):
+        for case_dir in sorted(converted_test_cases().iterdir()):
             for peril_dir in find_peril_dirs(case_dir):
                 reference = pd.read_csv(DATA_DIR / "r_reference" / case_dir.name / peril_dir.name / "lob_frequency.csv")
                 peril, _ = load_peril(peril_dir)

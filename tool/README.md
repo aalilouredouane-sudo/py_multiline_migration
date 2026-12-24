@@ -32,10 +32,10 @@ tool/
     │   └── logs.py          #   console + run.log logging
     ├── inputs/              # step 1: inputs
     │   ├── parameters.py    #   parameters.xlsx: specifications, generation, reading
-    │   ├── reading.py       #   reading of the input folder (current and legacy formats)
+    │   ├── reading.py       #   reading of the input folder
     │   ├── csv_format.py    #   CSV reading with automatic format detection
     │   ├── checks.py        #   input consistency checks
-    │   └── legacy.py        #   conversion of legacy (R) input folders
+    │   └── legacy.py        #   conversion of an R input folder (convert_r_inputs.py)
     ├── frequency/           # step 2: frequency
     │   └── laws.py          #   Poisson / Negative Binomial, miss factors
     ├── severity/            # step 3: severity
@@ -106,12 +106,10 @@ inputs/
   `AXA France/Marine` and `AXA UK/Marine` (see `validation/generators/generate_sample_inputs.py`). An
   entity can also keep its own input folder and `parameters.xlsx` and run alone. The
   report of a run with several entities groups the perils by entity.
-- **Legacy format**: a peril folder not listed in the Perils sheet but holding
-  `user_choice/user_choice_parameters.xlsx` is still read, and the default run settings are
-  used when `parameters.xlsx` is absent. A legacy input folder that is itself a peril folder
-  (as the example of the R tool) can be run as it is: the peril is named after the folder.
-  Convert a legacy folder once with
-  `python tool/convert_r_inputs.py <legacy_folder> <new_folder>`.
+- **Input folder of the R tool**: not read by the tool. Convert it once to the current format
+  with `python tool/convert_r_inputs.py <R_input_folder> <new_folder>` (transition year: the last
+  R input folder becomes the previous year of the first year-on-year analysis and the base of the
+  first Python inputs). A folder without `parameters.xlsx` stops the run (`CHK-RUN-SETTINGS`).
 - **Previous year (year-on-year analysis, in development, docs/yoy.md)**: the cell
   "Previous year input folder" of the Run sheet gives the input folder of the previous year
   (current format, e.g. the `inputs_snapshot` of the previous run; absolute or relative to the
@@ -163,7 +161,7 @@ but the run ends with exit code 1.
 | `CHK-CUSTOM-TABLE` | custom percentiles from 0 to 1, increasing losses |
 | `CHK-PARAM-MISSING`, `CHK-PARAM-VALUE`, `CHK-FREQUENCY` | peril parameters valid; warning when variance < mean |
 | `CHK-EVENT-IDS`, `CHK-CATFILE-NAME` | event ID range large enough; perils write distinct catfiles |
-| `CHK-RUN-SETTINGS`, `CHK-LEGACY-AOC` | valid run settings; legacy `AoC_bool = Yes` not used (the year-on-year analysis is asked for in the Run sheet) |
+| `CHK-RUN-SETTINGS` | `parameters.xlsx` present, valid run settings |
 | `CHK-RUN-NAME` (warning) | a run name Windows refuses as a folder name (`< > : " / \ | ? *`, trailing dot, CON, NUL...) is corrected |
 | `RUN-PATH-LENGTH` (warning) | an output path is longer than the 259 characters Windows accepts by default: choose a shorter output folder |
 | `RUN-SNAPSHOT` (warning) | the copy of the inputs is incomplete (a file open in another program); the run goes on |
@@ -275,7 +273,7 @@ imports only packages on its left).
 
 ### `multiline.run`
 Reads `parameters.xlsx` and the run settings, finds the peril folders (any folder holding
-`Multiline_miss_factors.csv`, or a legacy `user_choice` file), copies the inputs to the output
+`Multiline_miss_factors.csv`), copies the inputs to the output
 folder, reads and checks every peril, calibrates, simulates, downsizes and writes the
 outputs of the perils in parallel (one worker process per peril; a simulation is released once
 written, `parallel.py`; one peril: `peril.py`; the whole run: `orchestration.py`), then writes

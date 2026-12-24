@@ -21,6 +21,7 @@ from multiline.severity.fitting import (CLOSED_FORM, FIT_FUNCTIONS, FitError, NE
 from multiline.severity.laws import Custom
 from multiline.severity.oep import oep_loss, oep_return_period
 from multiline.severity.optimizer import nelder_mead
+from converted_inputs import converted_test_cases
 from tests.builders import BASE_CUSTOM, modified_lobs, write_peril
 from tests.evidence import TraceableTestCase
 
@@ -91,7 +92,7 @@ def r_test_run_perils():
         if table.empty:
             continue
         case, peril_name = reference.parts[-3], reference.parts[-2]
-        peril = load_peril(DATA_DIR / "inputs" / case / peril_name)
+        peril = load_peril(converted_test_cases() / case / peril_name)
         yield case, peril_name, peril[0] if isinstance(peril, tuple) else peril, table
 
 
@@ -223,7 +224,7 @@ class TestParityWithR(TraceableTestCase):
                 checked += 1
         self.check_true("LoBs checked", checked >= 15, f"{checked} LoBs")
 
-        peril = load_peril(DATA_DIR / "inputs" / "multi_lob" / "Construction")
+        peril = load_peril(converted_test_cases() / "multi_lob" / "Construction")
         peril = peril[0] if isinstance(peril, tuple) else peril
         lob = peril.lobs["Liability_General"]
         frequency = thin(peril_frequency(peril.parameters.frequency_mean, peril.parameters.frequency_variance),
@@ -532,7 +533,7 @@ class TestBoundedLaws(TraceableTestCase):
         self.check_true("fits with an R error above 1 that do go through both points", large_r_error > 0,
                         f"{large_r_error} fits")
 
-        peril = load_peril(DATA_DIR / "inputs" / "multi_lob" / "Construction")
+        peril = load_peril(converted_test_cases() / "multi_lob" / "Construction")
         peril = peril[0] if isinstance(peril, tuple) else peril
         log = IssueLog()
         calibrate_peril(peril, log)
