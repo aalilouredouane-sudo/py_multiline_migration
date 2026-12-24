@@ -19,6 +19,9 @@ tool/
 ├── docs/
 │   ├── yoy.md               # year-on-year analysis: steps, method, outputs
 │   └── limitations.md       # known limitations of the model (shown in the report)
+├── tests/
+│   ├── test_regression.py   # non-regression test: a previous year and an N run give the frozen results
+│   └── data/                # its inputs (previous/, current/) and expected_fingerprints.csv
 └── multiline/               # model package, one sub-package per step of the calibration
     ├── run/                 # run of the model
     │   ├── orchestration.py #   inputs, calibration, perils, outputs, reports (run())
@@ -235,6 +238,24 @@ period, the simulated loss, the scenario and the 95 % Monte Carlo band:
 
 `<peril>` is the path of the peril folder in the input folder. Every CSV file uses `,` as
 separator and `.` as decimal mark.
+
+### Non-regression test
+
+After any change of the code, check that the results did not move (about 10 seconds):
+
+```
+cd tool
+python -m unittest discover tests -v
+```
+
+The test runs a small previous year and N (4 perils of 4 entities, scenario and custom LoBs,
+every kind of year-on-year change, a renamed LoB; 100,000 simulated years, 10,000 catfile years)
+from `tests/data`, then compares a fingerprint of every output CSV file (per numeric column:
+count, sum, min, max; per text column: a hash of its values) with
+`tests/data/expected_fingerprints.csv`, numbers within a relative 1e-9. When a change of the
+results is intended and explained, freeze the new results with
+`python tests/test_regression.py --update` and commit the new file with the change. The full
+validation of the migration (tests against the R tool, evidence by phase) is archived separately.
 
 ### Frequency and severity of a fitted LoB
 

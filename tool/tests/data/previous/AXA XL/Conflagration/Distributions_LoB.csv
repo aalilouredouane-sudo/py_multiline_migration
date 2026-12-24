@@ -1,0 +1,8 @@
+LoBName,Distribution
+Conflagration_Property_Industrial,Lognormale
+Conflagration_Stock,Lognormale
+Conflagration_Business_Interruption_SME,Weibull
+Conflagration_Stock_SME,Generalized Pareto
+Conflagration_Machinery_SME,Lognormale
+Conflagration_Property_Commercial_Large_Risks,Lognormale
+Conflagration_Stock_Large_Risks,Weibull

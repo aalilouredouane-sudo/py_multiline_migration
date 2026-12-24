@@ -1,0 +1,7 @@
+LoBName,Distribution
+Aviation_Products_Retail,Generalized Pareto
+Aviation_Airports_SME,Generalized Pareto
+Aviation_Space_SME,Generalized Pareto
+Aviation_General_Aviation_Corporate,Generalized Pareto
+Aviation_Products_Large_Risks,Lognormale
+Aviation_General_Aviation_Large_Risks,Weibull
