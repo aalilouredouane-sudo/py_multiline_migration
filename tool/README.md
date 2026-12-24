@@ -237,11 +237,11 @@ period, the simulated loss, the scenario and the 95 % Monte Carlo band:
 
 | Output | Content |
 |---|---|
-| `report.html` | report of the run, opens offline in any browser: overview with one card per peril (status, STEC, AEP / OEP 200, small AEP curve; grouped by entity when the run holds several entities), then per peril the key figures and four tabs: Results (AEP / OEP charts of the catfile and the full simulation), Calibration of every LoB, Backtests (targets against the 95 % band), Inputs and, with a previous year, Year-on-year (waterfall N-1 → N of any column and figure, figures of every step, what changed); checks, model limitations and run settings |
+| `report.html` | report of the run, opens offline in any browser: overview with one card per peril (status, STEC, AEP / OEP 200, small AEP curve; grouped by entity when the run holds several entities), then per peril the key figures (STEC, AEP / OEP 200, mean annual loss, TVaR AEP 200) and four tabs: Results (AEP / OEP charts of the catfile and the full simulation, with the TVaR of the catfile), Calibration of every LoB, Backtests (targets against the 95 % band), Inputs and, with a previous year, Year-on-year (waterfall N-1 → N of any column and figure, figures of every step, what changed); checks, model limitations and run settings |
 | `reports/<entity>.html` | when the run holds several entities: the same report restricted to the perils of one entity (with the run issues), one file per entity, to read or send without the others |
-| `summary.xlsx` | one row per peril (status, frequency, events, catfile, STEC), STEC of every LoB, every error and warning; with a previous year, sheet YoY (one row per peril: N-1 published STEC, method effect, effect of each step, N STEC) |
+| `summary.xlsx` | one row per peril (status, frequency, events, catfile, STEC, TVaR AEP 200), STEC and TVaR AEP 200 of every LoB, every error and warning; with a previous year, sheet YoY (one row per peril: N-1 published STEC, method effect, effect of each step, N STEC) |
 | `catfiles/` | the ReMetrica catfile of every peril, `<year>_<entity>_<peril>_XX_<currency>_<zone>.csv` (same format as the R tool) |
-| `details/<peril>/result_report.xlsx` | short result report of the peril (replaces the R Result Report): key figures in millions, results by column, return periods with chart, inputs, calibration, backtests, checks; chart data in sheet Data; with a previous year, sheet YoY (waterfall from N-1 to N of the line of business (or Total) and figure chosen in two drop-down lists; STEC, mean annual loss, AEP 200 or OEP 200; figures of every step, STEC of every LoB by step, what changed) and sheet YoY data (its source); the waterfall is made of formulas that Excel computes on opening |
+| `details/<peril>/result_report.xlsx` | short result report of the peril (replaces the R Result Report): key figures in millions, results by column, AEP / OEP and their TVaR at the return periods with chart, inputs, calibration, backtests, checks; chart data in sheet Data; with a previous year, sheet YoY (waterfall from N-1 to N of the line of business (or Total) and figure chosen in two drop-down lists; STEC, mean annual loss, AEP 200 or OEP 200; figures of every step, STEC of every LoB by step, what changed) and sheet YoY data (its source); the waterfall is made of formulas that Excel computes on opening |
 | `details/<peril>/` (optional) | full-size catfile (every simulated year), if asked in the Run sheet |
 | `details/calibration_frequency.csv` | frequency law of each peril: distribution, mean, variance, Negative Binomial r and p |
 | `details/calibration_severity.csv` | law of each LoB and its ReMetrica parameters (up to 3 name / value pairs; a custom LoB points to its table) |
@@ -250,8 +250,8 @@ period, the simulated loss, the scenario and the 95 % Monte Carlo band:
 | `details/backtest_scenarios.csv` | simulated against scenario losses, with the 95 % Monte Carlo band |
 | `details/backtest_correlations.csv` | simulated against input correlation of each pair of LoBs |
 | `details/backtest_downsizing.csv` | full simulation against catfile, statistic by statistic (mean, standard deviation, AEP / OEP at each return period) |
-| `details/curves.csv` | AEP and OEP of the full simulation and of the catfile for the total and each LoB, at the return periods of the charts: about 130 from 1 to 2,000 (log spaced, RP 5, 10, 20, 50, 100, 200, 500, 1,000 and 2,000 included) |
-| `details/stec.csv` | mean, AEP 200 and STEC of the total and each LoB, catfile and full simulation |
+| `details/curves.csv` | AEP and OEP and their TVaR, full simulation and catfile, for the total and each LoB, at the return periods of the charts: about 130 from 1 to 2,000 (log spaced, RP 5, 10, 20, 50, 100, 200, 500, 1,000 and 2,000 included) |
+| `details/stec.csv` | mean, AEP 200, STEC and TVaR AEP 200 of the total and each LoB, catfile and full simulation |
 | `details/yoy.csv`, `details/yoy_changes.csv` | with a previous year: one row per step and column (mean, AEP 200, OEP 200, STEC and their effects; total AEP at RP 5 to 2,000, diversification benefit, time), and what changed at each step, LoB by LoB, N-1 and N values, deferrals |
 | `logs/run.log` | full log of the run |
 | `logs/input_checks.csv` | every error and warning (peril, code, file, location, message, hint) |
@@ -260,6 +260,8 @@ period, the simulated loss, the scenario and the 95 % Monte Carlo band:
 `<peril>` is the path of the peril folder in the input folder (e.g. `AXA France/Marine`). Every
 table of `details/` starts with the columns `entity` and `peril`: filter them in Excel to see one
 peril. Every CSV file uses `,` as separator and `.` as decimal mark.
+
+TVaR (tail value at risk) at a return period RP: mean of the ceiling(years / RP) largest annual losses (AEP) or largest event losses of a year (OEP), i.e. of the years at and beyond the one that gives the AEP / OEP at that return period (at RP 200 on 50,000 years: the 250 worst years; at RP 1: the mean). It is informative: the STEC stays AEP 200 minus the mean annual loss.
 
 ### Non-regression test
 

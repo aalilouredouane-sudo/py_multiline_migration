@@ -25,13 +25,13 @@ import numpy as np
 from multiline.common.layout import (CATFILES_DIR, CORRELATIONS_TABLE, CURVES_TABLE, CUSTOM_TABLE, DOWNSIZING_TABLE,
                                      FITS_TABLE, FREQUENCY_TABLE, SCENARIOS_TABLE, SEVERITY_TABLE,
                                      STEC_TABLE, YOY_CHANGES_TABLE, YOY_TABLE, peril_details_dir, table_path)
-from multiline.downsizing.backtest import (CATFILE_RETURN_PERIODS, catfile_curves, downsizing_backtest, full_size_stec,
-                                           stec)
+from multiline.downsizing.backtest import (CATFILE_RETURN_PERIODS, STEC_RETURN_PERIOD, catfile_curves, catfile_tvar,
+                                           downsizing_backtest, full_size_stec, stec)
 from multiline.downsizing.catfile import CATFILE_KEY_COLUMNS, EVENT_ID_COLUMN, MODEL_ID, YEAR_COLUMN
 from multiline.frequency.laws import NEGATIVE_BINOMIAL
 from multiline.inputs.checks import catfile_name
 from multiline.severity.laws import Custom
-from multiline.simulation.losses import CURVE_RETURN_PERIODS, TOTAL, curves
+from multiline.simulation.losses import CURVE_RETURN_PERIODS, TOTAL, curves, tvar_curves
 from multiline.yoy.steps import REPORTED_RETURN_PERIODS
 
 
@@ -129,9 +129,10 @@ TABLE_COLUMNS = {
                       "simulated_return_period", "z_score", "band_low_95", "band_high_95"],
     CORRELATIONS_TABLE: ["lob_1", "lob_2", "input", "simulated", "difference"],
     DOWNSIZING_TABLE: ["column", "curve", "statistic", "full_size", "catfile", "gap"],
-    CURVES_TABLE: ["column", "RP", "full_size_AEP", "full_size_OEP", "catfile_AEP", "catfile_OEP"],
+    CURVES_TABLE: ["column", "RP", "full_size_AEP", "full_size_OEP", "catfile_AEP", "catfile_OEP",
+                   "full_size_TVaR_AEP", "full_size_TVaR_OEP", "catfile_TVaR_AEP", "catfile_TVaR_OEP"],
     STEC_TABLE: ["column", "catfile_mean", "catfile_aep_200", "catfile_stec", "full_size_mean", "full_size_aep_200",
-                 "full_size_stec"],
+                 "full_size_stec", "catfile_tvar_aep_200", "full_size_tvar_aep_200"],
 }
 TABLES = list(TABLE_COLUMNS) + [YOY_TABLE, YOY_CHANGES_TABLE]     # order of the files in details/
 # curves.csv puts both curves side by side: the full simulation and the catfile use the same return periods
@@ -211,18 +212,21 @@ def chart_return_periods():
 
 
 def curve_rows(figures):
-    """AEP and OEP of the full simulation and of the catfile, column by column (catfile order), at the
+    """AEP and OEP and their TVaR, full simulation and catfile, column by column (catfile order), at the
     return periods of the charts (every return period from 1 to 1,000 would be 1,001 rows per column)."""
-    full = figures.full_in_catfile_order()
-    down = figures.catfile_curves
+    full, down = figures.full_in_catfile_order(), figures.catfile_curves
+    full_tvar, down_tvar = figures.full_in_catfile_order(figures.full_tvar), figures.catfile_tvar
     position = {int(rp): i for i, rp in enumerate(CATFILE_RETURN_PERIODS)}
     rows = [position[rp] for rp in chart_return_periods()]
     return [[column, CATFILE_RETURN_PERIODS[i], full["AEP"][i, c], full["OEP"][i, c], down["AEP"][i, c],
-             down["OEP"][i, c]] for c, column in enumerate(figures.catfile_columns) for i in rows]
+             down["OEP"][i, c], full_tvar["AEP"][i, c], full_tvar["OEP"][i, c], down_tvar["AEP"][i, c],
+             down_tvar["OEP"][i, c]] for c, column in enumerate(figures.catfile_columns) for i in rows]
 
 
-def stec_rows(catfile_stec, full_stec):
-    return [[name, *catfile_stec[name], *full_stec[name]] for name in catfile_stec]
+def stec_rows(figures):
+    tvar = figures.tvar_200()
+    return [[name, *figures.catfile_stec[name], *figures.full_stec[name], tvar[name]["catfile"], tvar[name]["full"]]
+            for name in figures.catfile_stec]
 
 
 def peril_tables(peril, calibration, backtest, figures, lob_names):
@@ -236,7 +240,7 @@ def peril_tables(peril, calibration, backtest, figures, lob_names):
         CORRELATIONS_TABLE: correlation_rows(peril, figures.normal_correlation, lob_names),
         DOWNSIZING_TABLE: [[r.column, r.curve, r.statistic, r.full_size, r.catfile, r.gap] for r in figures.downsizing],
         CURVES_TABLE: curve_rows(figures),
-        STEC_TABLE: stec_rows(figures.catfile_stec, figures.full_stec),
+        STEC_TABLE: stec_rows(figures),
     }
 
 
@@ -269,16 +273,26 @@ class PerilFigures:
     catfile_stec: dict         # {column: (mean, AEP 200, STEC)}
     full_stec: dict
     normal_correlation: np.ndarray   # simulated correlation of the normal variates (simulation order)
+    full_tvar: dict            # {"AEP", "OEP"}: TVaR at CURVE_RETURN_PERIODS, simulation column order
+    catfile_tvar: dict         # {"AEP", "OEP"}: TVaR at CATFILE_RETURN_PERIODS, catfile column order
 
-    def full_in_catfile_order(self):
+    def full_in_catfile_order(self, values=None):
+        """Curves of the full simulation (default: AEP / OEP) with the columns in the catfile order."""
         order = [self.full_columns.index(name) for name in self.catfile_columns]
-        return {curve: values[:, order] for curve, values in self.full_curves.items()}
+        return {curve: array[:, order] for curve, array in (values or self.full_curves).items()}
+
+    def tvar_200(self):
+        """{column: {"catfile", "full"}}: TVaR of the AEP at RP 200 (mean of the worst 0.5 % of years)."""
+        row = CATFILE_RETURN_PERIODS.index(STEC_RETURN_PERIOD)
+        full = self.full_in_catfile_order(self.full_tvar)["AEP"]
+        return {column: {"catfile": float(self.catfile_tvar["AEP"][row, c]), "full": float(full[row, c])}
+                for c, column in enumerate(self.catfile_columns)}
 
 
 def compute_figures(result, catfile):
     return PerilFigures(curves(result), result.curve_names, catfile_curves(catfile), catfile.curve_names,
                         downsizing_backtest(result, catfile), stec(catfile), full_size_stec(result),
-                        result.normal_correlation)
+                        result.normal_correlation, tvar_curves(result.annual(), result.years), catfile_tvar(catfile))
 
 
 def write_peril_outputs(output_dir, name, peril, calibration, result, backtest, catfile, settings):

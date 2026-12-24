@@ -1,6 +1,7 @@
 """Event losses of a peril (Gaussian copula, miss factors, PML), its annual AEP / OEP and its
 simulated curves (R type 4 quantiles)."""
 
+import math
 import time
 from dataclasses import dataclass, field
 
@@ -152,6 +153,24 @@ def r_quantile_type4(sample, probabilities):
     other = (h > 0) & (h < 1) & (low != high)
     result[other] = ((1 - h) * low + h * high)[other]
     return result
+
+
+def tail_means(sample, return_periods, years):
+    """TVaR at each return period: mean of the ceiling(years / RP) largest values of the sample, i.e. of the
+    annual losses at and beyond the order statistic that gives the loss at that return period (R
+    create_STEC_AEP_OEP_per_lob). At RP 1, the mean of every year."""
+    ordered = np.sort(np.asarray(sample, dtype=float))[::-1]
+    sums = np.cumsum(ordered)
+    counts = np.array([math.ceil(1 / rp * years) for rp in return_periods])
+    return sums[counts - 1] / counts
+
+
+def tvar_curves(annual, years, return_periods=CURVE_RETURN_PERIODS):
+    """{"AEP": (RPs, 1 + LoBs), "OEP": ...}: TVaR of the annual aggregate loss and of the largest event loss
+    of a year; annual = (AEP sample, OEP sample) as SimulationResult.annual() gives them."""
+    return {name: np.column_stack([tail_means(sample[:, column], return_periods, years)
+                                   for column in range(sample.shape[1])])
+            for name, sample in zip(("AEP", "OEP"), annual)}
 
 
 def curves(result, return_periods=CURVE_RETURN_PERIODS):

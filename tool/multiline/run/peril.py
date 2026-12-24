@@ -53,6 +53,7 @@ def simulate_and_write(name, peril, calibration, settings, output_dir, log, logg
     details["backtest"] = backtest
     details["stec"] = figures.catfile_stec
     details["full_stec"] = figures.full_stec
+    details["tvar_200"] = figures.tvar_200()
     details["catfile"] = checks_catfile_name(parameters)
     mean, aep_200, stec_value = details["stec"][TOTAL]
     logger.info(f"    catfile: {catfile.events:,} events in {catfile.years:,} years, event IDs "

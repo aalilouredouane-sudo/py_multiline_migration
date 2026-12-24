@@ -11,7 +11,7 @@ def write_summary(path, run_log, perils, details, previous_year=None, yoy=None):
     """summary.xlsx: Perils (one row each), STEC (catfile, per column), Issues; YoY (one row per
     peril) when a previous year is set.
 
-    details: {peril name: dict(frequency, events, catfile_events, catfile, stec, full_stec)};
+    details: {peril name: dict(frequency, events, catfile_events, catfile, stec, full_stec, tvar_200)};
     previous_year: PreviousYearInputs or None (its issues go to the Issues sheet);
     yoy: (rows, columns) of the YoY sheet (yoy_outputs.yoy_summary_rows) or None.
     """
@@ -34,15 +34,18 @@ def write_summary(path, run_log, perils, details, previous_year=None, yoy=None):
             "mean annual loss (catfile)": total[0],
             "AEP 200 (catfile)": total[1],
             "STEC (catfile)": total[2],
+            "TVaR AEP 200 (catfile)": info.get("tvar_200", {}).get(TOTAL, {}).get("catfile"),
             "errors": len(log.errors),
             "warnings": len(log.warnings),
         })
-        full = info.get("full_stec", {})
+        full, tvar = info.get("full_stec", {}), info.get("tvar_200", {})
         for column, values in info.get("stec", {}).items():
             full_values = full.get(column, (math.nan,) * 3)
             stec_rows.append({"peril": name, "column": column, "mean annual loss": values[0],
                               "AEP 200": values[1], "STEC": values[2],
-                              "STEC full simulation": full_values[2]})
+                              "STEC full simulation": full_values[2],
+                              "TVaR AEP 200": tvar.get(column, {}).get("catfile"),
+                              "TVaR AEP 200 full simulation": tvar.get(column, {}).get("full")})
     logs = [("(run)", run_log), *((name, log) for name, (_, log) in perils.items())]
     if previous_year is not None:
         logs += [("(year-on-year)", previous_year.run_log), *((f"{name} (year-on-year)", log)
@@ -57,7 +60,8 @@ def write_summary(path, run_log, perils, details, previous_year=None, yoy=None):
     sheets = {
         "Perils": pd.DataFrame(peril_rows),
         "STEC": pd.DataFrame(stec_rows, columns=["peril", "column", "mean annual loss", "AEP 200", "STEC",
-                                                  "STEC full simulation"]),
+                                                  "STEC full simulation", "TVaR AEP 200",
+                                                  "TVaR AEP 200 full simulation"]),
         "Issues": pd.DataFrame(issue_rows, columns=["peril", "severity", "code", "file", "location", "message",
                                                     "hint"]),
     }
