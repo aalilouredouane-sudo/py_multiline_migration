@@ -13,8 +13,8 @@
         backtest_scenarios.csv         simulated against scenario losses
         backtest_correlations.csv      simulated against input correlations
         backtest_downsizing.csv        full simulation against catfile, statistic by statistic
-        curves.csv                     AEP / OEP and their TVaR, full simulation and catfile
-        stec.csv                       mean, AEP 200, STEC and TVaR AEP 200 of each column
+        curves.csv                     AEP / OEP of the full simulation and of the catfile
+        stec.csv                       mean, AEP 200 and STEC of each column
         yoy.csv, yoy_changes.csv       year-on-year analysis (with a previous year)
         <peril>/                       result_report.xlsx; full-size catfile (optional)
     logs/

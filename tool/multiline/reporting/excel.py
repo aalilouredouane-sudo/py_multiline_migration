@@ -1,10 +1,10 @@
 """Excel result report of one peril: details/<peril>/result_report.xlsx.
 
 Two sheets, in the style of the group's nuclear result report, and a third with a previous year:
-  * Report: one page to read: header band, executive summary (STEC, AEP / OEP 200, TVaR AEP 200,
-    mean annual loss), results summary of the total and every LoB, AEP / OEP and TVaR at the
-    return periods of the R Result Report with its chart, inputs, calibration, backtests, checks;
-  * Data: the detailed tables (AEP / OEP and TVaR of every column, full simulation and catfile;
+  * Report: one page to read: header band, executive summary (STEC, AEP / OEP 200, mean
+    annual loss), results summary of the total and every LoB, AEP / OEP at the return
+    periods of the R Result Report with its chart, inputs, calibration, backtests, checks;
+  * Data: the detailed tables (AEP / OEP of every column, full simulation and catfile;
     downsizing backtest; fitted laws; custom tables);
   * YoY (when a previous year is set): waterfall from N-1 to N of the line of business (or Total) and
     the figure (STEC, mean, AEP 200, OEP 200) chosen in two drop-down cells, figures of the total
@@ -44,8 +44,6 @@ DEFINITIONS = [
     "OEP: occurrence exceedance probability (the largest event loss of a year exceeds the amount once every RP "
     "years on average).",
     "STEC: short term economic capital = AEP at RP 200 minus the mean annual loss.",
-    "TVaR (tail value at risk) at a return period: mean of the annual losses (AEP) or of the largest event losses "
-    "of a year (OEP) at and beyond that return period, e.g. at RP 200 the mean of the worst 0.5 % of years.",
     "Figures of the ReMetrica catfile (downsized simulation), as in the R Result Report; the full simulation is "
     "given for comparison. LoB figures of the catfile carry the noise of a catfile-size sample "
     "(see docs/limitations.md).",
@@ -113,7 +111,6 @@ def _key_figures(sheet, report, unit):
     for label, title, value in (("Short Term Economic Capital", f"FY{year} STEC", report["key"]["stec"]),
                                 ("Aggregate Exceedance Probability", f"FY{year} 200y AEP", report["key"]["aep_200"]),
                                 ("Occurrence Exceedance Probability", f"FY{year} 200y OEP", report["key"]["oep_200"]),
-                                ("Tail Value at Risk", f"FY{year} 200y TVaR AEP", report["key"]["tvar_aep_200"]),
                                 ("Average annual loss", f"FY{year} mean annual loss", report["key"]["mean"])):
         sheet.title(label)
         accent = Font(bold=True, color=ACCENT)
@@ -175,21 +172,19 @@ def _report_sheet(ws, report):
         mean, aep_200, stec_value = item["catfile"]
         oep_200 = report["summary"][item["column"]]["OEP_catfile"][report["summary_return_periods"].index(200)]
         rows.append([item["column"], _millions(aep_200), _millions(mean), _millions(stec_value), _millions(oep_200),
-                     _millions(item["tvar"][0]), _millions(item["full"][2])])
-    sheet.table(["Column", "AEP 200", "Mean annual loss", "STEC", "OEP 200", "TVaR AEP 200", "STEC full simulation"],
-                rows, [None, MILLIONS, MILLIONS, MILLIONS, MILLIONS, MILLIONS, MILLIONS])
+                     _millions(item["full"][2])])
+    sheet.table(["Column", "AEP 200", "Mean annual loss", "STEC", "OEP 200", "STEC full simulation"], rows,
+                [None, MILLIONS, MILLIONS, MILLIONS, MILLIONS, MILLIONS])
 
     sheet.title(f"Return periods - total ({unit})")
     summary = report["summary"][TOTAL]
     rps = report["summary_return_periods"]
-    first = sheet.table(["Return period", "AEP catfile", "OEP catfile", "AEP full simulation", "OEP full simulation",
-                         "TVaR AEP catfile", "TVaR OEP catfile"],
+    first = sheet.table(["Return period", "AEP catfile", "OEP catfile", "AEP full simulation", "OEP full simulation"],
                         [[rp, _millions(summary["AEP_catfile"][i]), _millions(summary["OEP_catfile"][i]),
-                          _millions(summary["AEP_full"][i]), _millions(summary["OEP_full"][i]),
-                          _millions(summary["TVaR_AEP_catfile"][i]), _millions(summary["TVaR_OEP_catfile"][i])]
+                          _millions(summary["AEP_full"][i]), _millions(summary["OEP_full"][i])]
                          for i, rp in enumerate(rps)],
-                        [None] + [MILLIONS] * 6)
-    _return_period_chart(ws, first, len(rps), f"{get_column_letter(FIRST_COLUMN + 8)}{first - 1}", currency)
+                        [None, MILLIONS, MILLIONS, MILLIONS, MILLIONS])
+    _return_period_chart(ws, first, len(rps), f"{get_column_letter(FIRST_COLUMN + 6)}{first - 1}", currency)
     for text in DEFINITIONS:
         sheet.note(text)
 
@@ -247,18 +242,18 @@ def _data_sheet(ws, report):
     sheet = _Sheet(ws)
     sheet.row = 1
     columns = report["columns"]
-    sheet.title("AEP and OEP and their TVaR (catfile and full simulation) at about 130 return periods from 1 to 2,000, "
-                "as in details/curves.csv")
-    curve_keys = ("AEP", "OEP", "TVaR_AEP", "TVaR_OEP")
-    header = ["Return period"] + [f"{curve.replace('_', ' ')} {kind} {column}" for column in columns
-                                  for curve in curve_keys for kind in ("catfile", "full")]
+    sheet.title("AEP and OEP (catfile and full simulation) at about 130 return periods from 1 to 2,000, as in "
+                "details/curves.csv")
+    header = ["Return period"] + [f"{curve} {kind} {column}" for column in columns
+                                  for curve in ("AEP", "OEP") for kind in ("catfile", "full")]
     rps = report["chart_return_periods"]
     rows = []
     for i, rp in enumerate(rps):
         values = [rp]
         for column in columns:
             curves = report["curves"][column]
-            values += [curves[f"{curve}_{kind}"][i] for curve in curve_keys for kind in ("catfile", "full")]
+            values += [curves["AEP_catfile"][i], curves["AEP_full"][i], curves["OEP_catfile"][i],
+                       curves["OEP_full"][i]]
         rows.append(values)
     sheet.table(header, rows, [None] + [AMOUNT] * (len(header) - 1))
 

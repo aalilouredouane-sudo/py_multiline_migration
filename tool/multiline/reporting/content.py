@@ -32,7 +32,6 @@ from multiline.simulation.losses import CURVE_RETURN_PERIODS, TOTAL
 SUMMARY_RETURN_PERIODS = [2, 3, 5, 7, 10, 11, 13, 14, 17, 20, 25, 33, 50, 100, 111, 125, 143, 167, 200, 250, 333, 500,
                           1000, 2000]
 KEY_RETURN_PERIOD = 200
-CURVE_KEYS = ("AEP", "OEP", "TVaR_AEP", "TVaR_OEP")     # curves of the reports: losses and TVaR at each return period
 CALIBRATION_POINTS = 160         # return periods drawn on the calibration charts
 CALIBRATION_MAX_RP = 2000        # as R trace.fitted.models
 LIMITATIONS_FILE = Path(__file__).resolve().parents[2] / "docs" / "limitations.md"
@@ -171,9 +170,8 @@ def build_peril_report(name, peril, log, calibration=None, details=None, simulat
     report["catfile_events"] = details.get("catfile_events")
     columns = figures.catfile_columns
     report["columns"] = columns
-    full = {**figures.full_in_catfile_order(),
-            **{f"TVaR_{curve}": values for curve, values in figures.full_in_catfile_order(figures.full_tvar).items()}}
-    down = {**figures.catfile_curves, **{f"TVaR_{curve}": values for curve, values in figures.catfile_tvar.items()}}
+    full = figures.full_in_catfile_order()
+    down = figures.catfile_curves
     summary_full = _index(CURVE_RETURN_PERIODS, SUMMARY_RETURN_PERIODS)
     summary_down = _index(CATFILE_RETURN_PERIODS, SUMMARY_RETURN_PERIODS)
     chart_rps = chart_return_periods()
@@ -184,22 +182,19 @@ def build_peril_report(name, peril, log, calibration=None, details=None, simulat
     report["summary"], report["curves"] = {}, {}
     for position, column in enumerate(columns):
         report["summary"][column] = {f"{curve}_{kind}": _numbers(values[rows, position])
-                                     for curve in CURVE_KEYS
+                                     for curve in ("AEP", "OEP")
                                      for kind, values, rows in (("catfile", down[curve], summary_down),
                                                                 ("full", full[curve], summary_full))}
         report["curves"][column] = {f"{curve}_{kind}": _numbers(values[rows, position])
-                                    for curve in CURVE_KEYS
+                                    for curve in ("AEP", "OEP")
                                     for kind, values, rows in (("catfile", down[curve], chart_down),
                                                                ("full", full[curve], chart_full))}
     key_row = _index(CATFILE_RETURN_PERIODS, [KEY_RETURN_PERIOD])[0]
     mean, aep_200, stec_value = figures.catfile_stec[TOTAL]
     report["key"] = {"stec": stec_value, "aep_200": aep_200, "mean": mean,
-                     "oep_200": float(down["OEP"][key_row, 0]), "tvar_aep_200": float(down["TVaR_AEP"][key_row, 0]),
-                     "tvar_oep_200": float(down["TVaR_OEP"][key_row, 0])}
-    tvar = figures.tvar_200()
+                     "oep_200": float(down["OEP"][key_row, 0])}
     report["stec"] = [{"column": column, "catfile": _numbers(figures.catfile_stec[column]),
-                       "full": _numbers(figures.full_stec[column]),
-                       "tvar": [tvar[column]["catfile"], tvar[column]["full"]]} for column in columns]
+                       "full": _numbers(figures.full_stec[column])} for column in columns]
 
     simulated = figures.normal_correlation
     names = figures.full_columns[1:]

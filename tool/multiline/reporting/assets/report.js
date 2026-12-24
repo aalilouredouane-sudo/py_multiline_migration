@@ -4,7 +4,7 @@ const TOTAL = "Total_Loss";
 const ICON = {OK: "\u2714", WARNING: "\u26a0", ERROR: "\u2716"};
 const LAW_COLOR = {"Lognormal": "--s1", "Weibull": "--s3", "Generalized Pareto": "--s4",
                    "Pareto Right Truncated": "--s5", "Custom": "--s1"};
-const SIM_COLOR = "--s2", CATFILE_COLOR = "--s1", FULL_COLOR = "--s2", TVAR_COLOR = "--s3";
+const SIM_COLOR = "--s2", CATFILE_COLOR = "--s1", FULL_COLOR = "--s2";
 
 // ---------------------------------------------------------------- DOM helpers (text only: no innerHTML)
 function el(tag, attrs, ...children) {
@@ -399,19 +399,15 @@ function resultsBlock(p) {
       title: curve + (c === TOTAL ? " - total" : " - " + c), yLabel: cur, endLabels: true, marks: [200],
       hlines: [{y: mean, label: "mean annual loss " + short(mean)}],
       series: [{name: "catfile", color: CATFILE_COLOR, points: pts(curve + "_catfile")},
-               {name: "full simulation", color: FULL_COLOR, points: pts(curve + "_full")},
-               {name: "TVaR (catfile)", color: TVAR_COLOR, points: pts("TVaR_" + curve + "_catfile")}]})));
+               {name: "full simulation", color: FULL_COLOR, points: pts(curve + "_full")}]})));
   }
   select.addEventListener("change", draw);
   block.append(el("div", {class: "filters"}, el("label", {text: "Line of business"}), select), charts);
   draw();
-  block.append(el("div", {class: "note", text: "TVaR at a return period: mean of the annual losses (AEP) or of the " +
-      "largest event losses of a year (OEP) at and beyond that return period, on the catfile."}),
-    el("h4", {text: `STEC by line of business (millions ${cur})`}),
-    el("div", {class: "narrow"}, table(["Line of business", "AEP 200", "Mean annual loss", "STEC", "STEC full simulation", "Gap",
-                                        "TVaR AEP 200"],
+  block.append(el("h4", {text: `STEC by line of business (millions ${cur})`}),
+    el("div", {class: "narrow"}, table(["Line of business", "AEP 200", "Mean annual loss", "STEC", "STEC full simulation", "Gap"],
     p.stec.map(s => [s.column, millions(s.catfile[1]), millions(s.catfile[0]), millions(s.catfile[2]),
-                     millions(s.full[2]), pct(s.full[2] ? s.catfile[2] / s.full[2] - 1 : null), millions(s.tvar[0])]), null,
+                     millions(s.full[2]), pct(s.full[2] ? s.catfile[2] / s.full[2] - 1 : null)]), null,
     row => row[0] === TOTAL ? "hl" : "")),
     el("div", {class: "note", text: "The catfile keeps the years by rank of the total: the total matches the " +
       "full simulation closely, a LoB carries the noise of a catfile-size sample (see Limitations)."}));
@@ -660,7 +656,7 @@ function perilSection(p, index) {
   const hero = tile("STEC", millions(p.key.stec), unit); hero.classList.add("hero");
   card.append(el("div", {class: "tiles"}, hero,
                  tile("AEP 200", millions(p.key.aep_200), unit), tile("OEP 200", millions(p.key.oep_200), unit),
-                 tile("Mean annual loss", millions(p.key.mean), unit), tile("TVaR AEP 200", millions(p.key.tvar_aep_200), unit),
+                 tile("Mean annual loss", millions(p.key.mean), unit),
                  tile("Catfile", amount(p.catfile_events), `events, IDs from ${amount(i.first_event_id)}`)));
   card.append(el("div", {class: "note", text: `ReMetrica catfile ${i.catfile}: ${amount(R.settings.catfile_years)} ` +
     `years downsized from ${amount(p.simulated_years)} simulated years (${amount(p.events)} events).`}));
@@ -696,9 +692,7 @@ function settings() {
   card.append(el("h4", {text: "Definitions"}), el("ul", {},
     el("li", {text: "AEP (aggregate exceedance probability): the sum of the losses of a year exceeds the amount once every RP years on average."}),
     el("li", {text: "OEP (occurrence exceedance probability): the largest event loss of a year exceeds the amount once every RP years on average."}),
-    el("li", {text: "STEC (short term economic capital): AEP at RP 200 minus the mean annual loss, on the ReMetrica catfile."}),
-    el("li", {text: "TVaR (tail value at risk) at a return period: mean of the annual losses (AEP) or of the largest event " +
-              "losses of a year (OEP) at and beyond that return period, e.g. at RP 200 the mean of the worst 0.5 % of years."})));
+    el("li", {text: "STEC (short term economic capital): AEP at RP 200 minus the mean annual loss, on the ReMetrica catfile."})));
   return card;
 }
 

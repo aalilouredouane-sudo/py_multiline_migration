@@ -6,7 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from multiline.severity.fitting import r_mean
-from multiline.simulation.losses import r_quantile_type4, tvar_curves
+from multiline.simulation.losses import r_quantile_type4
 
 DOWNSIZING_RETURN_PERIODS = [2, 3, 5, 7, 10, 11, 13, 14, 17, 20, 25, 33, 50, 100, 111, 125, 143, 167, 200, 250, 333,
                              500, 1000, 2000, 10000]       # R RP
@@ -34,11 +34,6 @@ def catfile_curves(catfile, return_periods=CATFILE_RETURN_PERIODS):
     return {name: np.column_stack([r_order_statistic(sample[:, column], return_periods, catfile.years)
                                    for column in range(sample.shape[1])])
             for name, sample in (("AEP", aep), ("OEP", oep))}
-
-
-def catfile_tvar(catfile, return_periods=CATFILE_RETURN_PERIODS):
-    """{"AEP": (RPs, 1 + LoBs), "OEP": ...}: TVaR of the catfile (mean of the years at and beyond each return period)."""
-    return tvar_curves(catfile.annual(), catfile.years, return_periods)
 
 
 def stec(catfile):

@@ -31,7 +31,6 @@ def _json(data):
 
 # Content of the Excel report only (AEP / OEP at the return periods of the R Result Report)
 EXCEL_ONLY = ("summary", "summary_return_periods")
-HTML_HIDDEN_CURVES = ("TVaR_AEP_full", "TVaR_OEP_full")   # the page draws the TVaR of the catfile only
 CHART_DIGITS = 4          # significant digits of the points of the charts (an axis shows 3 at most)
 CURVE_STEP = 2            # one return period in CURVE_STEP on the AEP / OEP charts (the report ones always kept)
 CALIBRATION_STEP = 3      # one point in CALIBRATION_STEP on the calibration charts (smooth curves)
@@ -72,8 +71,7 @@ def html_peril(peril, report_return_periods):
         rps = peril["chart_return_periods"]
         kept = [i for i, rp in enumerate(rps) if i % CURVE_STEP == 0 or rp in report_return_periods or i == len(rps) - 1]
         peril["chart_return_periods"] = [rps[i] for i in kept]
-        peril["curves"] = {column: {name: _rounded([values[i] for i in kept]) for name, values in curves.items()
-                                    if name not in HTML_HIDDEN_CURVES}
+        peril["curves"] = {column: {name: _rounded([values[i] for i in kept]) for name, values in curves.items()}
                            for column, curves in peril["curves"].items()}
     if "downsizing" in peril:     # the page shows the total; every column is in details/backtest_downsizing.csv
         peril["downsizing"] = [row for row in peril["downsizing"] if row["column"] == peril["columns"][0]]
