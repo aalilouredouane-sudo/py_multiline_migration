@@ -386,7 +386,7 @@ function overview() {
 function resultsBlock(p) {
   const block = el("div");
   const cur = p.inputs.currency_code;
-  const select = el("select", {"aria-label": "Column"}, p.columns.map(c => el("option", {value: c,
+  const select = el("select", {"aria-label": "Line of business"}, p.columns.map(c => el("option", {value: c,
                     text: c === TOTAL ? "Total (all LoBs)" : c})));
   const charts = el("div", {class: "charts"});
   function draw() {
@@ -402,10 +402,10 @@ function resultsBlock(p) {
                {name: "full simulation", color: FULL_COLOR, points: pts(curve + "_full")}]})));
   }
   select.addEventListener("change", draw);
-  block.append(el("div", {class: "filters"}, el("label", {text: "Column"}), select), charts);
+  block.append(el("div", {class: "filters"}, el("label", {text: "Line of business"}), select), charts);
   draw();
-  block.append(el("h4", {text: `STEC by column (millions ${cur})`}),
-    el("div", {class: "narrow"}, table(["Column", "AEP 200", "Mean annual loss", "STEC", "STEC full simulation", "Gap"],
+  block.append(el("h4", {text: `STEC by line of business (millions ${cur})`}),
+    el("div", {class: "narrow"}, table(["Line of business", "AEP 200", "Mean annual loss", "STEC", "STEC full simulation", "Gap"],
     p.stec.map(s => [s.column, millions(s.catfile[1]), millions(s.catfile[0]), millions(s.catfile[2]),
                      millions(s.full[2]), pct(s.full[2] ? s.catfile[2] / s.full[2] - 1 : null)]), null,
     row => row[0] === TOTAL ? "hl" : "")),
@@ -598,7 +598,7 @@ function yoyBlock(p) {
     y.published ? tile("N-1 STEC published", millions(v(first)), unit) : null,
     tile("N-1 STEC recomputed", millions(v(recomputed)), unit), hero,
     tile("Change N / N-1", pct(v(first) ? v(last) / v(first) - 1 : null), y.published ? "against the published figure" : "against the recomputed figure")));
-  const column = el("select", {"aria-label": "Column"}, y.columns.map(c => el("option", {value: c, text: c === TOTAL ? "Total (all LoBs)" : c})));
+  const column = el("select", {"aria-label": "Line of business"}, y.columns.map(c => el("option", {value: c, text: c === TOTAL ? "Total (all LoBs)" : c})));
   const indicator = el("select", {"aria-label": "Figure"}, Object.entries(INDICATORS).map(([k, t]) => el("option", {value: k, text: t})));
   const chart = el("div"), tab = el("div"), notice = el("div");
   function draw() {
@@ -614,7 +614,7 @@ function yoyBlock(p) {
         [false, false, false, true, true, false], row => row[0] === "9" || row[0] === first.id ? "hl" : ""));
   }
   column.addEventListener("change", draw); indicator.addEventListener("change", draw);
-  block.append(el("div", {class: "filters"}, el("label", {text: "Column"}), column, el("label", {text: "Figure"}), indicator),
+  block.append(el("div", {class: "filters"}, el("label", {text: "Line of business"}), column, el("label", {text: "Figure"}), indicator),
                chart, notice, tab);
   draw();
   block.append(el("h4", {text: `Total by step (${unit})`}),

@@ -4,7 +4,7 @@ One self-contained file (no internet access needed). A header with the status of
 run; the run overview with one card per peril (status, STEC, AEP / OEP 200, mean annual
 loss and a small AEP curve of the catfile); then one section per peril with its key
 figures and four tabs: Results (AEP / OEP of the catfile against the full simulation,
-STEC by column), Calibration (OEP of every fitted
+STEC by line of business), Calibration (OEP of every fitted
 law against the scenarios, one card per LoB), Backtests (simulated value and 95 % band
 against each target, correlation, downsizing) and Inputs; the model limitations and the
 run settings. A run with the perils of several entities is shown by entity (overview,
