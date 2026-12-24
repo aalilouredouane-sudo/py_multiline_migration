@@ -1,4 +1,0 @@
-LoBName,Threshold,RP1,Loss_RP1,RP2,Loss_RP2,Limit
-Conflagration_Business_Interruption_Retail,740000,10,6700000,50,24000000,170000000
-Conflagration_Business_Interruption_SME,290000,10,3000000,100,13000000,52000000
-Conflagration_Property_Industrial_Large_Risks,470000,20,2400000,100,13000000,84000000

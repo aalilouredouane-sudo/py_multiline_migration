@@ -1,0 +1,8 @@
+LoBName,MissFactor
+Conflagration_Property_Industrial,0.5
+Conflagration_Stock,0.0
+Conflagration_Business_Interruption_SME,0.0
+Conflagration_Stock_SME,0.0
+Conflagration_Machinery_SME,0.0
+Conflagration_Property_Commercial_Large_Risks,0.25
+Conflagration_Stock_Large_Risks,0.5

@@ -1,0 +1,16 @@
+peril,kind,step,LoB,item,N-1 value,N value
+AXA Mexico/Aviation,frequency,2,,frequency,0.2 / 0.2,0.23 / 0.23
+AXA Mexico/Aviation,miss factor,3,Aviation_Airports_SME,miss factor,0.35,0.25
+AXA UK/Aviation,frequency,2,,frequency,0.1826086956521739 / 0.47826086956521746,0.21 / 0.55
+AXA UK/Aviation,miss factor,3,Aviation_Airports_Retail,miss factor,0.6,0.5
+AXA UK/Aviation,PML,4,Aviation_Airports_SME,PML,41250000.0,33000000.0
+AXA UK/Aviation,threshold,5,Aviation_General_Aviation,threshold,880000.0,1100000.0
+AXA UK/Aviation,scenario loss,6,Aviation_General_Aviation_Corporate,scenarios,11700000.0,13000000.0
+AXA UK/Aviation,custom table,6,Aviation_Liability_Corporate,scenarios,table x 0.9,table
+AXA UK/Aviation,severity law,7,Aviation_General_Aviation_Large_Risks,severity law,Lognormal,Weibull
+AXA UK/Aviation,correlation,8,Aviation_General_Aviation_Retail / Aviation_General_Aviation_SME,correlations,0.12,0.22
+AXA UK/Aviation,deleted LoB,1,Aviation_Hull_Large_Risks_Previous,LoB removed,Aviation_Hull_Large_Risks_Previous,
+AXA UK/Aviation,new LoB,9,Aviation_Space_Retail,LoB added,,Aviation_Space_Retail
+AXA UK/Aviation,renamed LoB,9,Aviation_Hull_Large_Risks,LoB renamed,Aviation_Hull_Large_Risks_Old,Aviation_Hull_Large_Risks
+AXA XL/Conflagration,PML,4,Conflagration_Business_Interruption_SME,PML,73750000.0,59000000.0
+AXA XL/Conflagration,threshold,5,Conflagration_Machinery_SME,threshold,1440000.0,1800000.0

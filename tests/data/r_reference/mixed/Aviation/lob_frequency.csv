@@ -1,4 +1,0 @@
-"lob","distribution","miss_factor","parameter","value"
-"Aviation_Hull","Poisson",0,"mean",0.05
-"Aviation_Liability","Poisson",0,"mean",0.05
-"Property_Ground","Poisson",0.5,"mean",0.025

@@ -1,0 +1,5 @@
+,Cyber_Third_Party,Cyber_Ransomware,Cyber_Business_Interruption_SME,Cyber_Data_Breach_SME
+Cyber_Third_Party,1.0,0.29,0.24,0.16
+Cyber_Ransomware,0.29,1.0,0.16,0.11
+Cyber_Business_Interruption_SME,0.24,0.16,1.0,0.09
+Cyber_Data_Breach_SME,0.16,0.11,0.09,1.0
