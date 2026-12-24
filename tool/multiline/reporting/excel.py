@@ -20,7 +20,7 @@ from openpyxl.chart import BarChart, Reference, ScatterChart, Series
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from multiline.simulation import TOTAL
+from multiline.simulation.losses import TOTAL
 
 NAVY = "2F3E6B"
 ACCENT = "C0504D"

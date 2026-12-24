@@ -6,9 +6,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from multiline.frequency import NEGATIVE_BINOMIAL, POISSON, minimum_return_period, peril_frequency, thin
-from multiline.inputs import load_peril
-from multiline.pipeline import find_peril_dirs
+from multiline.frequency.laws import NEGATIVE_BINOMIAL, POISSON, minimum_return_period, peril_frequency, thin
+from multiline.inputs.reading import find_peril_dirs, load_peril
 from tests.evidence import TraceableTestCase
 
 DATA_DIR = Path(__file__).resolve().parent / "data"

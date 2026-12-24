@@ -10,15 +10,10 @@ automatically).
 import shutil
 from pathlib import Path
 
-from multiline.inputs import LEGACY_USER_CHOICE, read_legacy_user_choice
-from multiline.referential import REFERENTIAL, canonical_name
-from multiline.workbooks import (
-    FOLDER_KEY,
-    PARAMETERS_FILE,
-    PERIL_PARAMETER_SPECS,
-    RUN_SETTING_SPECS,
-    build_parameters_workbook,
-)
+from multiline.common.referential import REFERENTIAL, canonical_name
+from multiline.inputs.parameters import (FOLDER_KEY, PARAMETERS_FILE, PERIL_PARAMETER_SPECS, RUN_SETTING_SPECS,
+                                         build_parameters_workbook)
+from multiline.inputs.reading import LEGACY_USER_CHOICE, read_legacy_user_choice
 
 
 class ConversionError(RuntimeError):

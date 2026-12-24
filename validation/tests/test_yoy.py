@@ -8,14 +8,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from multiline.calibration import calibrate_peril
-from multiline.downsizing import build_catfile
-from multiline.issues import IssueLog
-from multiline.pipeline import run
-from multiline.simulation import TOTAL, simulate_peril
-from multiline.yoy import (CORRELATION, FREQUENCY, INDICATORS, LAW, MISS_FACTOR, PML, SCENARIOS, STEPS, THRESHOLD,
-                           CalibrationCache, check_sum, read_catfile, run_yoy, step_figures)
-from multiline.yoy_inputs import MAPPING_FILE, load_previous_year
+from multiline.common.issues import IssueLog
+from multiline.downsizing.catfile import build_catfile
+from multiline.run.orchestration import run
+from multiline.severity.fitting import calibrate_peril
+from multiline.simulation.losses import TOTAL, simulate_peril
+from multiline.yoy.previous_year import MAPPING_FILE, load_previous_year
+from multiline.yoy.steps import (CORRELATION, CalibrationCache, FREQUENCY, INDICATORS, LAW, MISS_FACTOR, PML, SCENARIOS,
+                                 STEPS, THRESHOLD, check_sum, read_catfile, run_yoy, step_figures)
 from tests.builders import BASE_CUSTOM, BASE_LOBS, default_correlation, modified_lobs, write_peril, write_run_settings
 from tests.evidence import TraceableTestCase
 from tests.test_yoy_inputs import load_folder, write_previous_peril
@@ -112,7 +112,7 @@ class TestStepEngine(TraceableTestCase):
         return previous_year.perils["Aviation"], perils["Aviation"][0], settings
 
     def yoy(self, previous=None, current=None, years=None, n_run=False):
-        """(YoyResult, IssueLog) of a case; n_run: step 9 taken from a run of N (as the pipeline)."""
+        """(YoyResult, IssueLog) of a case; n_run: step 9 taken from a run of N (as the run)."""
         matched, peril, settings = self.pair(previous, current, years)
         log = IssueLog()
         result = catfile = None
@@ -246,7 +246,7 @@ class TestStepEngine(TraceableTestCase):
         Purpose: optimisation (decision of 2026-12-22): a step recalibrates and resimulates the
             LoBs it changes only (frequency and correlation steps change every LoB), and the
             copied losses are exactly those of a full recomputation.
-        Source: tool/docs/yoy.md section 5 (optimisation); multiline/simulation.py simulate_peril(reuse=).
+        Source: tool/docs/yoy.md section 5 (optimisation); multiline/simulation/losses.py simulate_peril(reuse=).
         Expected: recalibrated / resimulated LoBs per step as listed; step 9 neither (N run);
             each step recomputed in full gives the same figures, to the last digit.
         """
@@ -312,7 +312,7 @@ class TestStepEngine(TraceableTestCase):
 
         Purpose: with common random numbers a small change of input gives a small, regular
             effect, not Monte Carlo noise (tool/docs/yoy.md section 5).
-        Source: multiline/simulation.py RandomStreams (counts by inversion, fixed addresses).
+        Source: multiline/simulation/random_streams.py RandomStreams (counts by inversion, fixed addresses).
         Expected: custom LoBs only (their severity does not depend on the frequency; a fitted
             LoB is refitted on its scenarios, which offsets most of a frequency change):
             frequency +2 %, +4 %, +6 %, +8 %: the effect of step 2 on the mean and the AEP 200 of
@@ -352,7 +352,7 @@ class TestStepEngine(TraceableTestCase):
         Purpose: the analysis must end exactly on the published N figures.
         Source: tool/docs/yoy.md section 7 (automatic checks).
         Expected: step 9 computed by the engine = the figures of a run of N (calibrate_peril,
-            simulate_peril, build_catfile as the pipeline), every column and indicator; with the
+            simulate_peril, build_catfile as the run), every column and indicator; with the
             N run given and no new LoB, step 8 = N exactly (no YOY-CHECK warning).
         """
         previous, current = every_group_changed()
@@ -399,7 +399,7 @@ class TestStepEngine(TraceableTestCase):
 
         Purpose: decision of 2026-12-22: a run with or without year-on-year analysis gives the
             same N; the steps run after the N outputs and never change them.
-        Source: tool/docs/yoy.md section 5; multiline/pipeline.py (year_on_year after simulate_and_write).
+        Source: tool/docs/yoy.md section 5; multiline/run/peril.py (year_on_year after simulate_and_write).
         Expected: same catfile (bytes) and same STEC file with and without previous year folder;
             exit code 0; the step table in run.log, ending on the N STEC.
         """
@@ -585,12 +585,12 @@ class TestPublishedFigures(TraceableTestCase):
 
 
 def _seed(peril):
-    from multiline.simulation import peril_seed
+    from multiline.simulation.random_streams import peril_seed
     return peril_seed(peril.parameters)
 
 
 def n_run_of(peril, settings):
-    """(SimulationResult, Catfile) of the N run, as the pipeline computes them."""
+    """(SimulationResult, Catfile) of the N run, as the run computes them."""
     calibration = calibrate_peril(peril, IssueLog())
     result = simulate_peril(peril, calibration, settings.simulated_years)
     parameters = peril.parameters

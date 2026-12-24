@@ -1,0 +1,306 @@
+"""Run orchestration: read and check the inputs of every peril, calibrate, simulate and
+downsize them, and write the outputs.
+
+A peril with an input error, whose chosen severity law cannot be fitted, or whose catfile
+cannot be written, is reported and skipped; the other perils go on. The perils are
+simulated in parallel (multiline.run.parallel) and the simulation of a peril is released once its
+outputs are written (multiline.run.peril).
+"""
+
+import csv
+import shutil
+from datetime import datetime
+from pathlib import Path
+
+from multiline import __version__
+from multiline.common.issues import IssueLog
+from multiline.common.layout import (BACKTESTS_DIR, CALIBRATION_DIR, CATFILE_DIR, CHECKS_FILE, ENTITY_REPORTS_DIR,
+                                     EXCEL_REPORT_FILE, PLOTS_DIR, REPORT_FILE, SNAPSHOT_DIR, SUMMARY_FILE)
+from multiline.common.logs import close_logging, get_logger, log_issues, setup_logging
+from multiline.common.model import SIMULATION_SEED
+from multiline.inputs.checks import catfile_name as checks_catfile_name, peril_status
+from multiline.inputs.reading import MISS_FACTORS_FILE, find_peril_dirs, load_perils, read_parameters, read_run_settings
+from multiline.reporting.reports import write_reports
+from multiline.reporting.summary import write_summary
+from multiline.reporting.tables import full_size_catfile_name, severity_table_name
+from multiline.reporting.yoy_tables import yoy_summary_rows
+from multiline.run.parallel import simulate_perils
+from multiline.severity.fitting import calibrate_peril, describe_lob
+from multiline.yoy.previous_year import PREVIOUS_YEAR, load_previous_year
+
+WINDOWS_MAX_PATH = 259     # longest file path Windows accepts by default (260 with the terminating null)
+
+
+def resolve_output_dir(inputs_dir, settings, now=None):
+    """<output folder>/<run name>_<timestamp>; output folder defaults to "outputs" next to the inputs."""
+    now = now or datetime.now()
+    base = settings.output_dir if settings and settings.output_dir else Path(inputs_dir).parent / "outputs"
+    run_name = settings.run_name if settings else "run"
+    return base / f"{run_name}_{now:%Y%m%d_%H%M%S}"
+
+
+def excluded_from_snapshot(inputs_dir, output_dir):
+    """Folders never copied into the inputs snapshot: the run folder and, when the output folder
+    is inside the input folder, the output folder itself (it holds the previous runs)."""
+    inputs_dir, output_dir = Path(inputs_dir).resolve(), Path(output_dir).resolve()
+    excluded = {output_dir}
+    if inputs_dir in output_dir.parent.parents:
+        excluded.add(output_dir.parent)
+    return excluded
+
+
+def snapshot_paths(inputs_dir, output_dir):
+    """Paths of the inputs snapshot (copy of every input file)."""
+    inputs_dir, output_dir = Path(inputs_dir), Path(output_dir)
+    excluded = excluded_from_snapshot(inputs_dir, output_dir)
+    return [output_dir / SNAPSHOT_DIR / path.relative_to(inputs_dir) for path in inputs_dir.rglob("*")
+            if path.is_file() and not path.name.startswith("~$")
+            and not any(folder in path.resolve().parents for folder in excluded)]
+
+
+def peril_output_paths(output_dir, name, peril):
+    """Longest paths among the files written for a peril (catfiles, LoB files, plots, report)."""
+    folder = Path(output_dir) / name
+    parameters = peril.parameters
+    paths = [folder / CATFILE_DIR / full_size_catfile_name(parameters),
+             folder / CATFILE_DIR / checks_catfile_name(parameters),
+             folder / BACKTESTS_DIR / "aep_oep_full_size.csv", folder / EXCEL_REPORT_FILE]
+    for lob in peril.lobs:
+        paths += [folder / CALIBRATION_DIR / severity_table_name(lob), folder / PLOTS_DIR / f"aep_oep_{lob}.png"]
+    return paths
+
+
+def check_path_lengths(paths, log, what):
+    """Warning RUN-PATH-LENGTH when a path is longer than Windows accepts by default."""
+    long_paths = sorted((str(path) for path in paths if len(str(path)) > WINDOWS_MAX_PATH), key=len)
+    if long_paths:
+        log.warning("RUN-PATH-LENGTH", f"{len(long_paths)} {what} path(s) longer than {WINDOWS_MAX_PATH} "
+                    f"characters (longest: {len(long_paths[-1])}, {long_paths[-1]})", what,
+                    hint="Windows may refuse to write them: choose a shorter output folder in the Run sheet "
+                         "of parameters.xlsx, or shorter folder names")
+    return bool(long_paths)
+
+
+def snapshot_inputs(inputs_dir, output_dir):
+    """Copy the input folder into the outputs (traceability, future year-on-year analysis)."""
+    excluded = excluded_from_snapshot(inputs_dir, output_dir)
+    output_dir = output_dir.resolve()
+
+    def ignore(folder, names):
+        return [name for name in names if (Path(folder) / name).resolve() in excluded or name.startswith("~$")]
+
+    shutil.copytree(inputs_dir, output_dir / SNAPSHOT_DIR, ignore=ignore)
+
+
+def write_issues(path, run_log, perils, previous_year=None):
+    """input_checks.csv: run issues, peril issues, then the year-on-year issues (previous_year:
+    PreviousYearInputs or None): of the run, of each N peril, of each previous year peril."""
+    rows = [("(run)", run_log)] + [(name, log) for name, (_, log) in perils.items()]
+    if previous_year is not None:
+        rows.append(("(run)", previous_year.run_log))
+        rows += list(previous_year.logs.items())
+        rows += [(f"{PREVIOUS_YEAR}/{name}", log) for name, (_, log) in previous_year.previous.items()]
+    with open(path, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["peril", "severity", "code", "file", "location", "message", "hint"])
+        for name, log in rows:
+            for issue in log.issues:
+                writer.writerow([name, issue.severity, issue.code, issue.file, issue.location, issue.message, issue.hint])
+
+
+def nested_previous_year(inputs_dir, settings):
+    """The previous year folder when it lies inside the input folder (its perils are not N perils)."""
+    folder = settings.previous_year_inputs if settings else None
+    if folder is None:
+        return None
+    folder, inputs_dir = Path(folder).resolve(), Path(inputs_dir).resolve()
+    return folder if inputs_dir in folder.parents else None
+
+
+def yoy_failures(previous_year):
+    """(where, issue) of every year-on-year error, for the summary at the end of the run: the reason
+    why the year-on-year analysis of a peril (or of the whole run) could not be done."""
+    failures = [("year-on-year", issue) for issue in previous_year.run_log.errors]
+    failures += [(name, issue) for name, log in previous_year.logs.items() for issue in log.errors
+                 if not (issue.code == "YOY-FOLDER" and previous_year.run_log.codes("ERROR") >= {"YOY-FOLDER"})]
+    return failures
+
+
+def read_previous_year(settings, perils, inputs_dir, logger):
+    """Read and match the previous year inputs (year-on-year analysis); None without previous year folder."""
+    if settings.previous_year_inputs is None:
+        return None
+    logger.info("")
+    logger.info(f"Reading the previous year folder (year-on-year analysis): {settings.previous_year_inputs}")
+    previous_year = load_previous_year(settings, perils, inputs_dir)
+    log_issues(logger, "year-on-year", previous_year.run_log)
+    for name, (peril, log) in previous_year.previous.items():
+        status = "read" if peril is not None else "ERROR"
+        logger.info(f"- {PREVIOUS_YEAR}/{name}: {status} ({len(log.errors)} error(s), {len(log.warnings)} warning(s))")
+        for issue in log.errors:
+            logger.error(f"  {PREVIOUS_YEAR}/{name}: {issue.describe()}")
+    for name, log in previous_year.logs.items():
+        matched = previous_year.perils.get(name)
+        if matched is not None:
+            detail = f"previous year peril {matched.name}"
+            if matched.renamed:
+                detail += f", {len(matched.renamed)} renamed LoB(s)"
+            if matched.unit_factor != 1:
+                detail += f", amounts x {matched.unit_factor:g} (unit of N)"
+            logger.info(f"- {name}: {detail}")
+        else:
+            logger.info(f"- {name}: no year-on-year analysis")
+        log_issues(logger, name, log)
+    return previous_year
+
+
+UNEXPECTED_ERROR_EXIT_CODE = 2
+
+
+def run(inputs_dir, output_dir=None, workers=None):
+    """Run the model on every peril of inputs_dir. Return a process exit code: 0 success,
+    1 errors in the inputs or the outputs (reported), 2 unexpected error (details in run.log).
+
+    workers: number of perils simulated at once (default: from the processors and the memory); the
+    results do not depend on it."""
+    try:
+        return _run(Path(inputs_dir), output_dir, workers)
+    except KeyboardInterrupt:
+        get_logger().error("Run interrupted by the user.")
+        return UNEXPECTED_ERROR_EXIT_CODE
+    except Exception:  # noqa: BLE001 - last safety net: a clear message instead of a raw traceback
+        logger = get_logger()
+        logger.debug("Unexpected error", exc_info=True)
+        logger.error("Unexpected error: the run stopped. Please send run.log (output folder) to the model "
+                     "owner; the details of the error are at its end (if no run.log was written, send the "
+                     "messages above).")
+        return UNEXPECTED_ERROR_EXIT_CODE
+    finally:
+        close_logging()
+
+
+def _run(inputs_dir, output_dir, workers=None):
+    logger = setup_logging()
+    if not inputs_dir.is_dir():
+        logger.error(f"Input folder not found: {inputs_dir}")
+        return 1
+
+    # Run settings first: they decide where the outputs (and run.log) go.
+    run_log = IssueLog()
+    workbook = read_parameters(inputs_dir, run_log)
+    settings = read_run_settings(inputs_dir, run_log, workbook) if workbook else None
+    output_dir = Path(output_dir) if output_dir else resolve_output_dir(inputs_dir, settings)
+    try:
+        output_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        logger.error(f"Output folder cannot be created: {output_dir} ({error.strerror or error}). Check that the "
+                     "drive is available and that you may write there, or choose another output folder in the "
+                     "Run sheet of parameters.xlsx.")
+        return 1
+    logger = setup_logging(output_dir / "run.log")
+    logger.info(f"Multiline model v{__version__}")
+    logger.info(f"Inputs : {inputs_dir}")
+    logger.info(f"Outputs: {output_dir}")
+    if settings is None:
+        log_issues(logger, "parameters", run_log)
+        logger.error("Run stopped: fix the Run sheet of parameters.xlsx first.")
+        return 1
+    logger.info(f"Run settings ({settings.source}): {settings.simulated_years:,} simulated years, "
+                f"{settings.catfile_years:,} catfile years, seed {SIMULATION_SEED} (fixed)")
+
+    peril_dirs = find_peril_dirs(inputs_dir)
+    nested = nested_previous_year(inputs_dir, settings)
+    if nested is not None:
+        peril_dirs = [folder for folder in peril_dirs if nested not in Path(folder).resolve().parents
+                      and Path(folder).resolve() != nested]
+        logger.info(f"Previous year folder inside the input folder: its perils are not perils of N ({nested})")
+    if not peril_dirs:
+        log_issues(logger, "parameters", run_log)
+        logger.error(f"No peril folder found in {inputs_dir} (a peril folder holds {MISS_FACTORS_FILE})")
+        return 1
+    check_path_lengths(snapshot_paths(inputs_dir, output_dir), run_log, "inputs snapshot")
+    try:
+        snapshot_inputs(inputs_dir, output_dir)
+    except (OSError, shutil.Error) as error:
+        run_log.warning("RUN-SNAPSHOT", f"the copy of the inputs is incomplete: {error}", SNAPSHOT_DIR,
+                        hint="close the input files open in another program; the run goes on")
+
+    logger.info(f"Reading and checking {len(peril_dirs)} peril folder(s)")
+    perils = load_perils(inputs_dir, peril_dirs, settings, workbook, run_log)
+    for name, (peril, log) in perils.items():
+        if peril is not None:
+            check_path_lengths(peril_output_paths(output_dir, name, peril), log, "output")
+    log_issues(logger, "parameters", run_log)
+    for name, (peril, log) in perils.items():
+        status = peril_status(peril, log)
+        detail = f"{len(peril.lobs)} LoB(s), {peril.input_format} format" if peril else "skipped"
+        logger.info(f"- {name}: {status} ({detail}, {len(log.errors)} error(s), {len(log.warnings)} warning(s))")
+        log_issues(logger, name, log)
+    previous_year = read_previous_year(settings, perils, inputs_dir, logger)
+
+    calibrations = {}
+    checked = [name for name, (peril, log) in perils.items() if peril_status(peril, log) != "ERROR"]
+    if checked:
+        logger.info("")
+        logger.info(f"Calibrating {len(checked)} peril(s)")
+    for name in checked:
+        peril, log = perils[name]
+        calibration_log = IssueLog()
+        calibrations[name] = calibrate_peril(peril, calibration_log)
+        frequency = calibrations[name].frequency
+        logger.info(f"- {name}: {frequency.distribution} frequency (mean {frequency.mean:g}, "
+                    f"variance {frequency.variance:g})")
+        for lob in calibrations[name].lobs.values():
+            logger.info(f"    {describe_lob(lob)}")
+        log_issues(logger, name, calibration_log)
+        log.extend(calibration_log)
+
+    details = {}
+    ready = [name for name in checked if peril_status(*perils[name]) != "ERROR"]
+    if ready:
+        logger.info("")
+        logger.info(f"Simulating {settings.simulated_years:,} years and downsizing to {settings.catfile_years:,} "
+                    f"catfile years for {len(ready)} peril(s)")
+    if ready:
+        details.update(simulate_perils(ready, perils, calibrations, settings, output_dir, logger, workers,
+                                       previous_year.perils if previous_year else None))
+    if previous_year is not None:
+        for name, matched in previous_year.perils.items():
+            if "yoy_log" in details.get(name, {}):
+                previous_year.logs[name].extend(details[name]["yoy_log"])
+            else:
+                previous_year.logs[name].error("YOY-STEPS", "no year-on-year analysis: the peril of N could not be "
+                                               "simulated or written (see its errors)")
+    write_issues(output_dir / CHECKS_FILE, run_log, perils, previous_year)
+    try:
+        write_summary(output_dir / SUMMARY_FILE, run_log, perils, details, previous_year,
+                      yoy_summary_rows(perils, details, previous_year) if previous_year is not None else None)
+    except OSError as error:
+        logger.error(f"summary.xlsx could not be written: {error}")
+    report_written = write_reports(output_dir, settings, inputs_dir, run_log, perils, calibrations, details, logger,
+                                   previous_year, workbook)
+
+    valid = [name for name, (peril, log) in perils.items() if peril_status(peril, log) != "ERROR"]
+    failed = [name for name in perils if name not in valid]
+    logger.info("")
+    logger.info("Summary")
+    for name, (peril, log) in perils.items():
+        logger.info(f"  {name:<30} {peril_status(peril, log)}")
+    if report_written:
+        logger.info(f"Run report: {output_dir / REPORT_FILE}")
+        if (output_dir / ENTITY_REPORTS_DIR).is_dir():
+            logger.info(f"Reports by entity: {output_dir / ENTITY_REPORTS_DIR}")
+    logger.info(f"Run summary: {output_dir / SUMMARY_FILE}")
+    logger.info(f"Errors and warnings: {output_dir / CHECKS_FILE}")
+    if failed:
+        logger.error(f"{len(failed)} peril(s) with errors were skipped: {', '.join(failed)}")
+    if run_log.has_errors:
+        logger.error(f"{len(run_log.errors)} error(s) in parameters.xlsx: see above or in {CHECKS_FILE}")
+    yoy_failed = previous_year is not None and previous_year.has_errors
+    if yoy_failed:
+        failures = yoy_failures(previous_year)
+        logger.error(f"Year-on-year analysis: {len(failures)} problem(s), the results of N are "
+                     f"not affected (details in {CHECKS_FILE}):")
+        for where, issue in failures:
+            logger.error(f"  {where}: [{issue.code}] {issue.message}" + (f" -> {issue.hint}" if issue.hint else ""))
+    return 1 if failed or run_log.has_errors or yoy_failed else 0

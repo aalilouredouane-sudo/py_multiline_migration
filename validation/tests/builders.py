@@ -10,13 +10,8 @@ from pathlib import Path
 import numpy as np
 import openpyxl
 
-from multiline.workbooks import (
-    FOLDER_KEY,
-    PARAMETERS_FILE,
-    PERIL_PARAMETER_SPECS,
-    build_parameters_workbook,
-    read_parameters_values,
-)
+from multiline.inputs.parameters import (FOLDER_KEY, PARAMETERS_FILE, PERIL_PARAMETER_SPECS, build_parameters_workbook,
+                                         read_parameters_values)
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 LEGACY_TEMPLATE = DATA_DIR / "user_choice_parameters_template.xlsx"

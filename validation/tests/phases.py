@@ -28,7 +28,7 @@ PHASES = [
             "package layout, run log, traceable test framework (documented tests, recorded evidence, "
             "test catalogue and reports) and frozen R reference results used by the parity tests."
         ),
-        "python": ["main.py", "requirements.txt", "multiline/logs.py", "multiline/pipeline.py (run, output folder)",
+        "python": ["main.py", "requirements.txt", "multiline/common/logs.py", "multiline/run/orchestration.py (run, output folder)",
                    "tests/evidence.py", "tests/phases.py", "validation/run_tests.py", "validation/parity/run_r_reference.py",
                    "validation/parity/extract_r_reference.py", "validation/parity/dump_r_fits.R"],
         "tests": _ids("TST", [1, 2, 3, 4]) + _ids("REF", [1, 2]) + _ids("APP", [1, 3]),
@@ -38,10 +38,10 @@ PHASES = [
             ("PS6_multiline_main_eframe_Local.R", "hard-coded paths, zip / unzip of the inputs",
              "main.py [input folder]; inputs snapshot in the output folder", "Replaced",
              "no path to edit: the input folder is an argument (default ./inputs)", "APP-001, APP-003, APP-005"),
-            ("1-initialisation.R", "gc(), initialisation of the I. / O. lists", "Python data model (multiline/model.py)",
+            ("1-initialisation.R", "gc(), initialisation of the I. / O. lists", "Python data model (multiline/common/model.py)",
              "Replaced", "no global state", "APP-003"),
             ("1-generalfunctions.R", "GF_dirOutput (Central and Step0-7 output folders)",
-             "pipeline.resolve_output_dir (timestamped run folder)", "Replaced",
+             "run.resolve_output_dir (timestamped run folder)", "Replaced",
              "AoC step folders come with the AoC topic (after the migration)", "APP-005"),
             ("1-generalfunctions.R", "destroy (memory clean-up)", "-", "Dropped (decision)",
              "not needed in Python", "-"),
@@ -57,9 +57,10 @@ PHASES = [
             "converted, every input keyed by LoB name, all consistency checks with clear messages, "
             "a faulty peril skipped while the others go on, frequency model of the peril and of each LoB."
         ),
-        "python": ["multiline/workbooks.py", "multiline/inputs.py", "multiline/csv_files.py", "multiline/checks.py",
-                   "multiline/issues.py", "multiline/referential.py", "multiline/model.py", "multiline/legacy.py",
-                   "multiline/frequency.py (peril model, thinning, minimum RP)", "multiline/pipeline.py",
+        "python": ["multiline/inputs/parameters.py", "multiline/inputs/reading.py", "multiline/inputs/csv_format.py",
+                   "multiline/inputs/checks.py", "multiline/inputs/legacy.py", "multiline/common/issues.py",
+                   "multiline/common/referential.py", "multiline/common/model.py",
+                   "multiline/frequency/laws.py (peril model, thinning, minimum RP)", "multiline/run/orchestration.py",
                    "templates/make_templates.py", "tool/convert_r_inputs.py"],
         "tests": (_ids("INP", [n for n in range(1, 25) if n != 11]) + _ids("CHK", [n for n in range(1, 27) if n != 16])
                   + _ids("APP", [2, 4, 5, 6, 7]) + _ids("FRQ", [1, 2, 3, 4]) + ["BUG-001"]),
@@ -116,7 +117,8 @@ PHASES = [
             "inverse; OEP curve (loss for a return period and return period of a loss). Migration of "
             "0-DistributionS4.R and of OEP_builder / get.RP.fct, compared with R on 58,417 values."
         ),
-        "python": ["multiline/distributions.py", "multiline/frequency.py (pgf, inverse, parameters)", "multiline/oep.py",
+        "python": ["multiline/severity/laws.py", "multiline/frequency/laws.py (pgf, inverse, parameters)",
+                   "multiline/severity/oep.py",
                    "validation/parity/dump_r_distributions.R", "validation/parity/r_eval_distributions.R", "validation/parity/compare_distributions_with_r.py"],
         "tests": _ids("DST", range(1, 11)) + _ids("FRQ", [5, 6]) + ["PAR-001", "REF-003"] + _ids("BUG", [2, 3, 4]),
         "r_coverage": [
@@ -157,7 +159,7 @@ PHASES = [
             "Failures, scenario gaps and laws unable to reach the PML reported per LoB. Compared with R on "
             "28,800 fits."
         ),
-        "python": ["multiline/calibration.py", "multiline/optimize.py", "multiline/pipeline.py (calibration step)",
+        "python": ["multiline/severity/fitting.py", "multiline/severity/optimizer.py", "multiline/run/orchestration.py (calibration step)",
                    "validation/parity/r_eval_calibration.R", "validation/parity/compare_calibration_with_r.py", "validation/parity/dump_r_calibration.py",
                    "validation/parity/dump_r_optim.R"],
         "tests": _ids("CAL", range(1, 11)) + ["PAR-002", "REF-004"] + _ids("BUG", [5, 6]),
@@ -219,7 +221,7 @@ PHASES = [
             "band. Statistical parity with R: its test runs and 20 perils x 1,000,000 years run through R's "
             "own simulation function."
         ),
-        "python": ["multiline/simulation.py", "multiline/pipeline.py (simulation step)",
+        "python": ["multiline/simulation/", "multiline/run/peril.py (simulation step)", "multiline/run/parallel.py",
                    "validation/parity/r_eval_simulation.R", "validation/parity/compare_simulation_with_r.py", "validation/parity/dump_r_quantiles.R",
                    "validation/parity/extract_r_event_years.py"],
         "tests": _ids("SIM", range(1, 14)) + ["PAR-003", "REF-005", "BUG-007"],
@@ -274,9 +276,9 @@ PHASES = [
             "plus summary.xlsx for the run. Exact parity with R on R's own simulations; statistical parity of "
             "the STEC on the R test runs."
         ),
-        "python": ["multiline/downsizing.py", "multiline/outputs.py",
-                   "multiline/pipeline.py (downsizing and outputs step)",
-                   "multiline/simulation.py (sequential_sums)", "multiline/model.py (catfile_lob_names)",
+        "python": ["multiline/downsizing/", "multiline/reporting/tables.py", "multiline/reporting/summary.py",
+                   "multiline/run/peril.py (downsizing and outputs step)",
+                   "multiline/simulation/losses.py (sequential_sums)", "multiline/common/model.py (catfile_lob_names)",
                    "validation/parity/dump_r_downsizing.R", "validation/parity/compare_downsizing_with_r.py",
                    "validation/parity/extract_r_reference.py (remetrica_catfile.csv)"],
         "tests": (_ids("DWN", range(1, 6)) + _ids("OUT", range(1, 5)) + ["PAR-004", "PAR-005", "PAR-006", "REF-006"]
@@ -335,9 +337,9 @@ PHASES = [
             "millions, native chart, chart data in a second sheet). The report only shows figures computed and "
             "proven in phases 2 to 5; a report that cannot be written never stops the run."
         ),
-        "python": ["multiline/report.py", "multiline/report_html.py", "multiline/report_excel.py",
-                   "multiline/outputs.py (PerilFigures, compute_figures)",
-                   "multiline/pipeline.py (write_reports)"],
+        "python": ["multiline/reporting/content.py", "multiline/reporting/html.py", "multiline/reporting/assets/",
+                   "multiline/reporting/excel.py", "multiline/reporting/tables.py (PerilFigures, compute_figures)",
+                   "multiline/reporting/reports.py (write_reports)"],
         "tests": _ids("RPT", range(1, 11)),
         "r_coverage": [
             ("4-create_output.R", "copy of the template P_XXX_S6_M_ManMade_Result_report_.xlsx, renamed "
@@ -380,9 +382,10 @@ PHASES = [
             "code review and documentation."
         ),
         "python": ["main.py (check_python_version, ensure_dependencies)", "run_multiline.bat", ".gitattributes",
-                   "multiline/inputs.py (safe_folder_name, peril_folder)", "multiline/logs.py (SafeStreamHandler)",
-                   "multiline/pipeline.py (path lengths, snapshot, safety net)", "multiline/outputs.py (CATFILE_EOL)",
-                   "multiline/inputs.py (peril named after the input folder when it is the peril folder)",
+                   "multiline/inputs/reading.py (safe_folder_name, peril_folder)",
+                   "multiline/common/logs.py (SafeStreamHandler)", "multiline/run/orchestration.py (path lengths, snapshot, safety net)",
+                   "multiline/reporting/tables.py (CATFILE_EOL)",
+                   "multiline/inputs/reading.py (peril named after the input folder when it is the peril folder)",
                    "validation/parity/run_r_reference.py (input folder outside the repository)",
                    "validation/parity/compare_end_to_end_with_r.py"],
         "tests": _ids("WIN", range(1, 9)) + _ids("E2E", range(1, 4)) + ["APP-008"],
@@ -394,7 +397,7 @@ PHASES = [
              "outputs.CATFILE_EOL", "Migrated", "same bytes as R on the entities' PCs", "OUT-001, OUT-003"),
             ("PS6_multiline_main_eframe_Local.R", "whole run: loop over the peril folders, calibration, "
                                                   "simulation, downsizing, outputs",
-             "pipeline.run", "Migrated", "end-to-end parity on the 3 test cases and the real example "
+             "run.run", "Migrated", "end-to-end parity on the 3 test cases and the real example "
                                          "(validation/parity/compare_end_to_end_with_r.py)", "E2E-001, E2E-003"),
             ("PS6_multiline_main_eframe_Local.R", "set.seed(Target.year): same results for the same inputs",
              "SIMULATION_SEED", "Fixed", "fixed seed, one stream per peril (BUG-007)", "E2E-002"),
@@ -421,12 +424,13 @@ PHASES = [
             "them and only them; every step equal to a standalone run of its inputs (validation/studies/check_yoy_standalone.py); sensitivity of the effects to one input scaled (validation/studies/study_yoy_sensitivity.py); one-off study of the order of the steps (validation/studies/study_yoy_order.py); comparison "
             "with the R AoC (validation/parity/compare_yoy_with_r.py)."
         ),
-        "python": ["multiline/yoy_inputs.py", "multiline/yoy.py",
-                   "multiline/pipeline.py (read_previous_year, nested_previous_year, year_on_year)",
-                   "multiline/simulation.py (simulate_peril reuse)", "multiline/checks.py (scenario_value_problems)",
-                   "multiline/yoy_outputs.py", "multiline/report.py (peril_yoy_report)",
-                   "multiline/report_excel.py (sheet YoY)", "multiline/report_html.py (tab Year-on-year)",
-                   "multiline/outputs.py (write_summary, sheet YoY)",
+        "python": ["multiline/yoy/previous_year.py", "multiline/yoy/steps.py",
+                   "multiline/run/orchestration.py (read_previous_year, nested_previous_year)", "multiline/run/peril.py (year_on_year)",
+                   "multiline/simulation/losses.py (simulate_peril reuse)",
+                   "multiline/inputs/checks.py (scenario_value_problems)", "multiline/reporting/yoy_tables.py",
+                   "multiline/reporting/content.py (peril_yoy_report)", "multiline/reporting/excel.py (sheet YoY)",
+                   "multiline/reporting/assets/report.js (tab Year-on-year)",
+                   "multiline/reporting/summary.py (write_summary, sheet YoY)",
                    "validation/generators/generate_previous_year_inputs.py", "validation/studies/study_yoy_order.py", "validation/parity/compare_yoy_with_r.py",
                    "validation/studies/check_yoy_standalone.py", "validation/studies/study_yoy_sensitivity.py"],
         "tests": _ids("YOY", list(range(1, 31))) + ["PAR-007"],
@@ -446,7 +450,7 @@ PHASES = [
              "N-1 inputs read from its input folder; published figures read from its catfile (ReMetrica format, "
              "any tool); the R Result Report is not read", "YOY-018..YOY-020"),
             ("AoC Excel template", "AoC results copied by hand from the outputs of every step into an Excel "
-                                   "template (waterfall)", "yoy_outputs, report_excel, report_html", "Replaced",
+                                   "template (waterfall)", "reporting: yoy_tables, excel, html", "Replaced",
              "tables, waterfall sheet, report tab and summary sheet written by the run; a run without previous "
              "year unchanged", "YOY-021..YOY-024, YOY-026"),
             ("PS6_multiline_main_eframe_Local.R, 0-*.R (AoC_bool = Yes)",

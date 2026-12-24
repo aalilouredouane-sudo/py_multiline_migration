@@ -54,12 +54,12 @@ from openpyxl.styles import Alignment, Font, PatternFill  # noqa: E402
 from openpyxl.utils import get_column_letter  # noqa: E402
 
 from multiline import __version__  # noqa: E402
-from multiline.calibration import calibrate_peril  # noqa: E402
-from multiline.distributions import Custom, GeneralizedPareto, Lognormal, ParetoRightTruncated, Weibull  # noqa: E402
-from multiline.inputs import load_peril  # noqa: E402
-from multiline.issues import IssueLog  # noqa: E402
-from multiline.oep import oep_loss, oep_return_period  # noqa: E402
-from multiline.simulation import r_quantile_type4, simulate_peril  # noqa: E402
+from multiline.common.issues import IssueLog  # noqa: E402
+from multiline.inputs.reading import load_peril  # noqa: E402
+from multiline.severity.fitting import calibrate_peril  # noqa: E402
+from multiline.severity.laws import Custom, GeneralizedPareto, Lognormal, ParetoRightTruncated, Weibull  # noqa: E402
+from multiline.severity.oep import oep_loss, oep_return_period  # noqa: E402
+from multiline.simulation.losses import r_quantile_type4, simulate_peril  # noqa: E402
 from tests.builders import write_peril  # noqa: E402
 
 DEFAULT_R_FUNCTIONS = paths.R_FUNCTIONS_DIR

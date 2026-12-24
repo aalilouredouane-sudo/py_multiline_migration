@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from multiline.inputs import load_folder
-from multiline.issues import IssueLog
-from multiline.simulation import TOTAL
-from multiline.yoy import INDICATORS, STEPS, YoyError, check_sum, run_yoy
+from multiline.common.issues import IssueLog
+from multiline.inputs.reading import load_folder
+from multiline.simulation.losses import TOTAL
+from multiline.yoy.steps import INDICATORS, STEPS, YoyError, check_sum, run_yoy
 from tests.builders import BASE_CUSTOM, BASE_LOBS, modified_lobs, write_peril, write_run_settings
 from tests.evidence import TraceableTestCase
 from tests import test_yoy
@@ -197,7 +197,7 @@ class TestStepOrder(TraceableTestCase):
         Purpose: the order of the steps is a convention (decision of 2026-12-22, frequency before
             severity); the one-off study runs steps 2 to 8 in the reverse order to measure its
             effect (validation/studies/study_yoy_order.py). This checks the study engine.
-        Source: tool/docs/yoy.md (order of the steps, order study); multiline/yoy.py run_yoy(order).
+        Source: tool/docs/yoy.md (order of the steps, order study); multiline/yoy/steps.py run_yoy(order).
         Expected: with every group changed, the reverse order ends on the same figures as the tool
             order (every column and indicator, to the last digit) and its effects add up; with one
             group changed (PML of Hull), the effect is the same in both orders (to the last digit);

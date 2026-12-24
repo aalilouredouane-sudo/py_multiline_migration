@@ -48,12 +48,12 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # validation/: folders of the repository
 import paths  # noqa: E402
 REPO = paths.REPO_DIR
-from multiline.checks import is_positive_semidefinite  # noqa: E402
-from multiline.inputs import load_folder  # noqa: E402
-from multiline.issues import IssueLog  # noqa: E402
-from multiline.simulation import TOTAL  # noqa: E402
-from multiline.yoy import YoyError, run_yoy  # noqa: E402
-from multiline.yoy_inputs import PreviousYearPeril  # noqa: E402
+from multiline.common.issues import IssueLog  # noqa: E402
+from multiline.inputs.checks import is_positive_semidefinite  # noqa: E402
+from multiline.inputs.reading import load_folder  # noqa: E402
+from multiline.simulation.losses import TOTAL  # noqa: E402
+from multiline.yoy.previous_year import PreviousYearPeril  # noqa: E402
+from multiline.yoy.steps import YoyError, run_yoy  # noqa: E402
 
 OUTPUT_ROOT = paths.OUTPUT_ROOT / "grand_test_yoy"
 FACTORS = (0.8, 0.9, 0.95, 1.0, 1.05, 1.1, 1.25)

@@ -63,8 +63,8 @@ from openpyxl.styles import Alignment, Font, PatternFill  # noqa: E402
 from openpyxl.utils import get_column_letter  # noqa: E402
 
 from multiline import __version__  # noqa: E402
-from multiline.csv_files import parse_number, read_csv_table  # noqa: E402
-from multiline.pipeline import run  # noqa: E402
+from multiline.inputs.csv_format import parse_number, read_csv_table  # noqa: E402
+from multiline.run.orchestration import run  # noqa: E402
 
 R_OUTPUT_ROOT = paths.OUTPUT_ROOT / "r_reference" / "calibration"
 DEFAULT_OUTPUT = paths.OUTPUT_ROOT / "parity"
@@ -457,7 +457,7 @@ def run_comparison(output=DEFAULT_OUTPUT):
     counts = Counter(table["status"])
     meta = {
         "Date": f"{started:%Y-%m-%d %H:%M}",
-        "Python tool": f"multiline {__version__}: the whole tool (multiline.pipeline.run) on the inputs of each R run",
+        "Python tool": f"multiline {__version__}: the whole tool (multiline.run.orchestration.run) on the inputs of each R run",
         "R tool": "PS6_multiline_main_eframe_Local.R and 02_functions, unchanged (paths patched by "
                   "validation/parity/run_r_reference.py)",
         "Cases": f"{', '.join(path.name for path in cases)} (R runs in "

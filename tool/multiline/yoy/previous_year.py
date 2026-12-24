@@ -19,12 +19,12 @@ one for the run) and a peril with a year-on-year error simply has no year-on-yea
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from multiline.checks import catfile_name
-from multiline.csv_files import CsvFormatError, read_csv_table
-from multiline.inputs import find_peril_dirs, load_perils, read_parameters, read_run_settings
-from multiline.issues import IssueLog
-from multiline.model import Scenario
-from multiline.outputs import BACKTESTS_DIR, CATFILE_DIR, SNAPSHOT_DIR, STEC_FILE
+from multiline.common.issues import IssueLog
+from multiline.common.layout import BACKTESTS_DIR, CATFILE_DIR, SNAPSHOT_DIR, STEC_FILE
+from multiline.common.model import Scenario
+from multiline.inputs.checks import catfile_name
+from multiline.inputs.csv_format import CsvFormatError, read_csv_table
+from multiline.inputs.reading import find_peril_dirs, load_perils, read_parameters, read_run_settings
 
 MAPPING_FILE = "LoB_mapping_previous_year.csv"
 MAPPING_COLUMNS = {"previous": ("lobpreviousyear", "previouslob", "lobn1"), "current": ("lob", "lobname")}

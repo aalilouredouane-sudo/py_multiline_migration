@@ -51,10 +51,11 @@ from openpyxl.styles import Alignment, Font, PatternFill  # noqa: E402
 from openpyxl.utils import get_column_letter  # noqa: E402
 
 from multiline import __version__  # noqa: E402
-from multiline.downsizing import (CATFILE_RETURN_PERIODS, Catfile, build_catfile, catfile_curves,  # noqa: E402
-                                  downsizing_backtest, stec)
-from multiline.outputs import r_number, write_remetrica_catfile  # noqa: E402
-from multiline.simulation import TOTAL, SimulationResult  # noqa: E402
+from multiline.downsizing.backtest import (CATFILE_RETURN_PERIODS, catfile_curves, downsizing_backtest,  # noqa: E402
+                                           stec)
+from multiline.downsizing.catfile import Catfile, build_catfile  # noqa: E402
+from multiline.reporting.tables import r_number, write_remetrica_catfile  # noqa: E402
+from multiline.simulation.losses import SimulationResult, TOTAL  # noqa: E402
 
 R_OUTPUT_ROOT = paths.OUTPUT_ROOT / "r_reference" / "calibration"
 REFERENCE_DIR = paths.REFERENCE_DIR
@@ -294,7 +295,7 @@ def run_comparison(output=DEFAULT_OUTPUT):
     counts = Counter(table["status"])
     meta = {
         "Date": f"{started:%Y-%m-%d %H:%M}",
-        "Python tool": f"multiline {__version__} (multiline.downsizing, multiline.outputs)",
+        "Python tool": f"multiline {__version__} (multiline.downsizing, multiline.reporting.tables)",
         "R tool": "3-random_loss_generator.R (downsizing, write.csv of the ReMetrica catfile) and "
                   "create_STEC_AEP_OEP_per_lob (3-random_loss_generatorfunctions.R), unchanged",
         "R data": f"full-size and ReMetrica catfiles of the {len(runs)} perils of the R reference runs "

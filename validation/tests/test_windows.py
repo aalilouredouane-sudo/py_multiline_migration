@@ -18,11 +18,11 @@ from unittest import mock
 import pandas as pd
 
 import main
+import multiline.run.orchestration as run_module
 import paths
-from multiline import pipeline
-from multiline.inputs import safe_folder_name
-from multiline.logs import SafeStreamHandler
-from multiline.pipeline import UNEXPECTED_ERROR_EXIT_CODE, WINDOWS_MAX_PATH, run
+from multiline.common.logs import SafeStreamHandler
+from multiline.inputs.reading import safe_folder_name
+from multiline.run.orchestration import UNEXPECTED_ERROR_EXIT_CODE, WINDOWS_MAX_PATH, run
 from tests.builders import write_peril, write_run_settings
 from tests.evidence import TraceableTestCase
 
@@ -170,7 +170,7 @@ class TestWindowsFailures(TraceableTestCase):
             write_run_settings(inputs, FAST_RUN)
             output = Path(tmp) / "out"
             console = io.StringIO()
-            with mock.patch.object(pipeline, "calibrate_peril", side_effect=RuntimeError("boom")), \
+            with mock.patch.object(run_module, "calibrate_peril", side_effect=RuntimeError("boom")), \
                     mock.patch("sys.stderr", console):
                 exit_code = run(inputs, output_dir=output)
             self.check_equal("exit code", exit_code, UNEXPECTED_ERROR_EXIT_CODE)
@@ -179,7 +179,7 @@ class TestWindowsFailures(TraceableTestCase):
             self.check_true("no traceback on the console", "Traceback" not in text)
             run_log = (output / "run.log").read_text(encoding="utf-8")
             self.check_true("traceback in run.log", "Traceback" in run_log and "RuntimeError: boom" in run_log)
-            with mock.patch.object(pipeline, "calibrate_peril", side_effect=KeyboardInterrupt), \
+            with mock.patch.object(run_module, "calibrate_peril", side_effect=KeyboardInterrupt), \
                     mock.patch("sys.stderr", io.StringIO()) as interrupted:
                 exit_code = run(inputs, output_dir=Path(tmp) / "out2")
             self.check_equal("Ctrl+C exit code", exit_code, UNEXPECTED_ERROR_EXIT_CODE)

@@ -26,24 +26,18 @@ import numpy as np
 import pandas as pd
 from openpyxl import load_workbook
 
-from multiline.checks import check_peril, check_run_inputs
-from multiline.csv_files import CsvFormatError, parse_number, read_csv_table
-from multiline.issues import IssueLog
-from multiline.model import LobInputs, PerilInputs, PerilParameters, RunSettings, Scenario, SeverityLaw, parse_severity_law
-from multiline.referential import FREE_PARAMETERS, REFERENTIAL, canonical_name, free_code, resolve_code
-from multiline.workbooks import (
-    FOLDER_KEY,
-    PARAMETERS_FILE,
-    PERIL_PARAMETER_SPECS,
-    PERILS_SHEET,
-    RUN_SETTING_SPECS,
-    RUN_SHEET,
-    read_parameters_workbook,
-)
+from multiline.common.issues import IssueLog
+from multiline.common.layout import SNAPSHOT_DIR
+from multiline.common.model import (LobInputs, PerilInputs, PerilParameters, RunSettings, Scenario, SeverityLaw,
+                                    parse_severity_law)
+from multiline.common.referential import FREE_PARAMETERS, REFERENTIAL, canonical_name, free_code, resolve_code
+from multiline.inputs.checks import check_peril, check_run_inputs
+from multiline.inputs.csv_format import CsvFormatError, parse_number, read_csv_table
+from multiline.inputs.parameters import (FOLDER_KEY, PARAMETERS_FILE, PERILS_SHEET, PERIL_PARAMETER_SPECS,
+                                         RUN_SETTING_SPECS, RUN_SHEET, read_parameters_workbook)
 
 LEGACY_USER_CHOICE = Path("user_choice") / "user_choice_parameters.xlsx"
 MISS_FACTORS_FILE = "Multiline_miss_factors.csv"
-SNAPSHOT_DIR = "inputs_snapshot"        # copy of the input folder in a run folder (not read as perils)
 CORRELATION_FILE = "Multiline_severity_correlation_matrix.csv"
 SCENARIOS_FILE = "Multiline_loss_scenarios.csv"
 DISTRIBUTIONS_FILE = "Distributions_LoB.csv"

@@ -6,9 +6,10 @@ import math
 import numpy as np
 import pandas as pd
 
-from multiline.downsizing import (CATFILE_RETURN_PERIODS, Catfile, CatfileError, build_catfile, catfile_curves,
-                                  downsizing_backtest, kept_years, r_order_statistic, r_sd, stec)
-from multiline.simulation import TOTAL, SimulationResult, sequential_sums, simulate_peril
+from multiline.downsizing.backtest import (CATFILE_RETURN_PERIODS, catfile_curves, downsizing_backtest,
+                                           r_order_statistic, r_sd, stec)
+from multiline.downsizing.catfile import Catfile, CatfileError, build_catfile, kept_years
+from multiline.simulation.losses import SimulationResult, TOTAL, sequential_sums, simulate_peril
 from tests.evidence import TraceableTestCase
 from tests.test_simulation import R_REFERENCE, R_YEARS, TEST_INPUTS, Z_BOUND, calibrated
 

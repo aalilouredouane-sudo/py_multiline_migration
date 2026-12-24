@@ -34,8 +34,8 @@ from scipy import stats
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # validation/: folders of the repository
 import paths  # noqa: E402
-from multiline.frequency import minimum_return_period, peril_frequency, thin  # noqa: E402
-from multiline.workbooks import FOLDER_KEY, PARAMETERS_FILE, build_parameters_workbook  # noqa: E402
+from multiline.frequency.laws import minimum_return_period, peril_frequency, thin  # noqa: E402
+from multiline.inputs.parameters import FOLDER_KEY, PARAMETERS_FILE, build_parameters_workbook  # noqa: E402
 
 DEFAULT_SEED = 20261222
 TARGET_YEAR = 2027

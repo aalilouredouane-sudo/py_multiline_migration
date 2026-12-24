@@ -8,18 +8,11 @@ import numpy as np
 import pandas as pd
 from scipy import integrate, stats
 
-from multiline.distributions import (
-    Custom,
-    GeneralizedPareto,
-    Lognormal,
-    ParetoRightTruncated,
-    Weibull,
-    from_r_parameters,
-)
-from multiline.frequency import NEGATIVE_BINOMIAL, POISSON, FrequencyModel, peril_frequency, thin
-from multiline.inputs import load_peril
-from multiline.oep import oep_loss, oep_return_period
-from multiline.pipeline import find_peril_dirs
+from multiline.frequency.laws import FrequencyModel, NEGATIVE_BINOMIAL, POISSON, peril_frequency, thin
+from multiline.inputs.reading import find_peril_dirs, load_peril
+from multiline.severity.laws import (Custom, GeneralizedPareto, Lognormal, ParetoRightTruncated, Weibull,
+                                     from_r_parameters)
+from multiline.severity.oep import oep_loss, oep_return_period
 from tests.evidence import TraceableTestCase
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -218,7 +211,7 @@ class SeverityPropertiesTest(TraceableTestCase):
             below the threshold, beyond a bounded support, probabilities 0 and 1); no NaN or
             out-of-range value may appear there.
         Source: definition of a distribution function; R returned NaN or negative values for
-            the GPD cdf outside its support (fixed, see multiline/distributions.py).
+            the GPD cdf outside its support (fixed, see multiline/severity/laws.py).
         Expected: cdf = 0 below and at the threshold, 1 at and above the upper bound (GPD with
             xi < 0, Pareto RT, custom), within [0, 1] everywhere; quantile(0) = threshold,
             quantile(1) = upper bound, also for a Pareto RT with (u/T)^alpha = 1e-20 where R
@@ -270,7 +263,7 @@ class SeverityPropertiesTest(TraceableTestCase):
         Purpose: custom LoBs give their severity as a percentile table; repeated losses (a
             loss level reached by a range of percentiles) are allowed and must not break the
             cdf.
-        Source: R get.quantile(Custom) (linear interpolation, approx); multiline/distributions.py.
+        Source: R get.quantile(Custom) (linear interpolation, approx); multiline/severity/laws.py.
         Expected: quantile between two points is the linear interpolation; with losses
             (1, 2, 2, 5) at percentiles (0, 0.4, 0.6, 1): quantile(0.5) = 2, cdf(2) = 0.6
             (end of the flat part), cdf(3.5) = 0.8, cdf below 1 = 0 and above 5 = 1;
@@ -413,7 +406,7 @@ class OepTest(TraceableTestCase):
 
         Purpose: consistency of the OEP functions used by the calibration and the backtests.
         Source: OEP definition RP(x) = 1 / (1 - G(F(x))); smallest feasible return period
-            1 / P(N >= 1) (multiline/frequency.py, CHK-FEASIBILITY).
+            1 / P(N >= 1) (multiline/frequency/laws.py, CHK-FEASIBILITY).
         Expected: return_period(loss(RP)) = RP within 1e-9 for RP from 50 to 10,000; the loss
             is capped at the PML and the return period of the PML is inf; at the smallest
             feasible return period the severity probability is 0 (inverse_pgf(P(N = 0)) = 0

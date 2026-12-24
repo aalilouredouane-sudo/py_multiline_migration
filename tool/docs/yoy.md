@@ -1,9 +1,9 @@
 # Year-on-year analysis (YoY): design
 
 Status: **design (phase Y0) validated on 2026-12-23; phase Y1 (inputs of the previous year) done:
-`multiline/yoy_inputs.py`, tests YOY-001 to YOY-008; phase Y2 (step engine) done: `multiline/yoy.py`,
+`multiline/yoy/previous_year.py`, tests YOY-001 to YOY-008; phase Y2 (step engine) done: `multiline/yoy/steps.py`,
 tests YOY-009 to YOY-017 and YOY-025; phase Y3 (published figures, step 0a) done: tests YOY-018 to
-YOY-020; phase Y4 (outputs) done: `multiline/yoy_outputs.py`, tests YOY-021 to YOY-024 and
+YOY-020; phase Y4 (outputs) done: `multiline/reporting/yoy_tables.py`, tests YOY-021 to YOY-024 and
 YOY-026; phase Y5 (validation) done: tests YOY-027 to YOY-030 and PAR-007, section 8**. Replaces the analysis of change
 (AoC) of the R tool. Decisions of 2026-12-20, 2026-12-22 and 2026-12-23 are marked as such;
 the open questions are listed at the end.
@@ -218,7 +218,7 @@ Outputs:
 * `report.html`: YoY tab per peril (waterfall, table of the steps, what changed);
 * `summary.xlsx`: sheet YoY (one row per peril: N-1 published, method, each step, N published).
 
-Implemented in phase Y4 (`multiline/yoy_outputs.py`):
+Implemented in phase Y4 (`multiline/reporting/yoy_tables.py`):
 * the waterfall starts from the published N-1 figure (step 0a), then the method effect (0b − 0a),
   then one bar per step (0c to 9, a step without change has a bar of 0: the bars are always the
   same, in the same order), and ends on N; without published figures it starts from the N-1

@@ -25,7 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # validation/: folders of the repository
 import paths  # noqa: E402,F401
-from multiline.workbooks import PARAMETERS_FILE, build_parameters_workbook, read_parameters_values  # noqa: E402
+from multiline.inputs.parameters import PARAMETERS_FILE, build_parameters_workbook, read_parameters_values  # noqa: E402
 import generate_previous_year_inputs as previous_generator  # noqa: E402
 import generate_sample_inputs as sample_generator  # noqa: E402
 

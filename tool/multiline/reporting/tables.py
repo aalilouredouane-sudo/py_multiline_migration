@@ -1,14 +1,4 @@
-"""Output files of a peril and of the run.
-
-<output>/<run>/
-    summary.xlsx                       one row per peril, STEC, every issue
-    <peril folder>/
-        calibration/  frequency.csv, Severity_<LoB>.csv (+ Severity_<LoB>_table.csv for a
-                      custom LoB), fitting_errors.csv
-        backtests/    scenarios.csv, correlations.csv, aep_oep_full_size.csv,
-                      aep_oep_catfile.csv, downsizing.csv, stec.csv
-        catfile/      ReMetrica catfile (R name and format), optional full-size catfile
-        plots/        AEP / OEP of the full simulation and of the catfile (optional)
+"""Output files of a peril: calibration, backtests, catfiles and plots (folders: common/layout.py).
 
 Every CSV file uses "," as separator and "." as decimal mark. The ReMetrica catfile is
 written exactly as R's write.csv wrote it (quoted header, quoted model ID, numbers with
@@ -31,20 +21,14 @@ from pathlib import Path
 
 import numpy as np
 
-from multiline.checks import catfile_name, peril_status
-from multiline.distributions import Custom
-from multiline.downsizing import (CATFILE_RETURN_PERIODS, MODEL_ID, catfile_curves, downsizing_backtest,
-                                  full_size_stec, stec)
-from multiline.frequency import NEGATIVE_BINOMIAL
-from multiline.inputs import SNAPSHOT_DIR  # noqa: F401 - re-exported (run folder layout)
-from multiline.simulation import CURVE_RETURN_PERIODS, TOTAL, curves
-
-CALIBRATION_DIR = "calibration"
-BACKTESTS_DIR = "backtests"
-CATFILE_DIR = "catfile"
-PLOTS_DIR = "plots"
-STEC_FILE = "stec.csv"
-SUMMARY_FILE = "summary.xlsx"
+from multiline.common.layout import BACKTESTS_DIR, CALIBRATION_DIR, CATFILE_DIR, PLOTS_DIR, STEC_FILE
+from multiline.downsizing.backtest import (CATFILE_RETURN_PERIODS, catfile_curves, downsizing_backtest, full_size_stec,
+                                           stec)
+from multiline.downsizing.catfile import MODEL_ID
+from multiline.frequency.laws import NEGATIVE_BINOMIAL
+from multiline.inputs.checks import catfile_name
+from multiline.severity.laws import Custom
+from multiline.simulation.losses import CURVE_RETURN_PERIODS, TOTAL, curves
 
 
 # ------------------------------------------------------------------------------- number format
@@ -320,74 +304,3 @@ def write_peril_outputs(folder, peril, calibration, result, backtest, catfile, s
         write_plots(folder / PLOTS_DIR, figures.full_in_catfile_order(), figures.catfile_curves,
                     figures.catfile_columns)
     return figures
-
-
-# ------------------------------------------------------------------------------- run summary
-
-def write_summary(path, run_log, perils, details, previous_year=None, yoy=None):
-    """summary.xlsx: Perils (one row each), STEC (catfile, per column), Issues; YoY (one row per
-    peril) when a previous year is set.
-
-    details: {peril name: dict(frequency, events, catfile_events, catfile, stec, full_stec)};
-    previous_year: PreviousYearInputs or None (its issues go to the Issues sheet);
-    yoy: (rows, columns) of the YoY sheet (yoy_outputs.yoy_summary_rows) or None.
-    """
-    import pandas as pd
-
-    peril_rows, stec_rows, issue_rows = [], [], []
-    for name, (peril, log) in perils.items():
-        info = details.get(name, {})
-        total = info.get("stec", {}).get(TOTAL, (math.nan,) * 3)
-        frequency = info.get("frequency")
-        peril_rows.append({
-            "peril": name,
-            "status": peril_status(peril, log),
-            "LoBs": len(peril.lobs) if peril else None,
-            "frequency": frequency.distribution if frequency else None,
-            "frequency mean": frequency.mean if frequency else None,
-            "simulated events": info.get("events"),
-            "catfile events": info.get("catfile_events"),
-            "catfile": info.get("catfile"),
-            "mean annual loss (catfile)": total[0],
-            "AEP 200 (catfile)": total[1],
-            "STEC (catfile)": total[2],
-            "errors": len(log.errors),
-            "warnings": len(log.warnings),
-        })
-        full = info.get("full_stec", {})
-        for column, values in info.get("stec", {}).items():
-            full_values = full.get(column, (math.nan,) * 3)
-            stec_rows.append({"peril": name, "column": column, "mean annual loss": values[0],
-                              "AEP 200": values[1], "STEC": values[2],
-                              "STEC full simulation": full_values[2]})
-    logs = [("(run)", run_log), *((name, log) for name, (_, log) in perils.items())]
-    if previous_year is not None:
-        logs += [("(year-on-year)", previous_year.run_log), *((f"{name} (year-on-year)", log)
-                                                              for name, log in previous_year.logs.items())]
-    for owner, log in logs:
-        for issue in log.issues:
-            issue_rows.append({"peril": owner, "severity": issue.severity, "code": issue.code, "file": issue.file,
-                               "location": issue.location, "message": issue.message, "hint": issue.hint})
-
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    sheets = {
-        "Perils": pd.DataFrame(peril_rows),
-        "STEC": pd.DataFrame(stec_rows, columns=["peril", "column", "mean annual loss", "AEP 200", "STEC",
-                                                  "STEC full simulation"]),
-        "Issues": pd.DataFrame(issue_rows, columns=["peril", "severity", "code", "file", "location", "message",
-                                                    "hint"]),
-    }
-    if yoy is not None:
-        rows, columns = yoy
-        sheets["YoY"] = pd.DataFrame(rows, columns=columns)
-    with pd.ExcelWriter(path, engine="openpyxl") as writer:
-        for sheet, frame in sheets.items():
-            frame.to_excel(writer, sheet_name=sheet, index=False)
-            worksheet = writer.sheets[sheet]
-            for cells in worksheet.columns:
-                width = max(len(str(cell.value)) if cell.value is not None else 0 for cell in cells)
-                worksheet.column_dimensions[cells[0].column_letter].width = min(60, max(10, width + 2))
-            worksheet.freeze_panes = "A2"
-    return path
-

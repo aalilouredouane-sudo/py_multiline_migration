@@ -44,13 +44,13 @@ import paths  # noqa: E402
 TOOLS = paths.PARITY_DIR
 REPO = paths.REPO_DIR
 from compare_sample_with_r import Z_BOUND, run_r, write_r_inputs  # noqa: E402
-from multiline.inputs import load_folder  # noqa: E402
-from multiline.issues import IssueLog  # noqa: E402
-from multiline.simulation import TOTAL  # noqa: E402
-from multiline.workbooks import (FOLDER_KEY, PARAMETERS_FILE, build_parameters_workbook,  # noqa: E402
-                                 read_parameters_values, read_parameters_workbook)
-from multiline.yoy import run_yoy  # noqa: E402
-from multiline.yoy_inputs import load_previous_year  # noqa: E402
+from multiline.common.issues import IssueLog  # noqa: E402
+from multiline.inputs.parameters import (FOLDER_KEY, PARAMETERS_FILE, build_parameters_workbook,  # noqa: E402
+                                         read_parameters_values, read_parameters_workbook)
+from multiline.inputs.reading import load_folder  # noqa: E402
+from multiline.simulation.losses import TOTAL  # noqa: E402
+from multiline.yoy.previous_year import load_previous_year  # noqa: E402
+from multiline.yoy.steps import run_yoy  # noqa: E402
 
 RECALCULATE = TOOLS / "r_recalculate_report.R"
 FROZEN = paths.REFERENCE_DIR / "yoy"      # extract frozen for the test PAR-007

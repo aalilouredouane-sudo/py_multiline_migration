@@ -16,29 +16,17 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from multiline.calibration import calibrate_peril
-from multiline.frequency import NEGATIVE_BINOMIAL, POISSON, FrequencyModel
-from multiline.inputs import load_peril
-from multiline.issues import IssueLog
-from multiline.pipeline import run
-from multiline.simulation import (
-    CURVE_RETURN_PERIODS,
-    TOTAL,
-    SimulationResult,
-    check_backtest,
-    copula_factor,
-    curves,
-    STREAM_COUNTS,
-    STREAM_MISS,
-    STREAM_SEVERITY,
-    RandomStreams,
-    lob_key,
-    peril_seed,
-    r_quantile_type4,
-    scenario_backtest,
-    simulate_counts,
-    simulate_peril,
-)
+from multiline.common.issues import IssueLog
+from multiline.frequency.laws import FrequencyModel, NEGATIVE_BINOMIAL, POISSON
+from multiline.inputs.reading import load_peril
+from multiline.run.orchestration import run
+from multiline.severity.fitting import calibrate_peril
+from multiline.simulation.backtest import check_backtest, scenario_backtest
+from multiline.simulation.copula import copula_factor
+from multiline.simulation.losses import (CURVE_RETURN_PERIODS, SimulationResult, TOTAL, curves, r_quantile_type4,
+                                         simulate_peril)
+from multiline.simulation.random_streams import (RandomStreams, STREAM_COUNTS, STREAM_MISS, STREAM_SEVERITY, lob_key,
+                                                 peril_seed, simulate_counts)
 from tests.builders import BASE_CUSTOM, modified_lobs, write_peril, write_run_settings
 from tests.evidence import TraceableTestCase
 
@@ -291,7 +279,7 @@ class TestBacktest(TraceableTestCase):
             copula, severity, PML): the number of simulated years whose largest loss
             reaches the exact OEP loss at a return period RP is binomial(years, 1 / RP).
         Source: R scenario backtest (3-random_loss_generator.R, Scenarios_RP); exact OEP
-            of the calibrated laws (multiline.oep).
+            of the calibrated laws (multiline.severity.oep).
         Expected: on the 3 test perils (5 LoBs with the four fitted laws and Poisson
             frequency; Negative Binomial; 2 LoBs) x 40 seeds x 100,000 years, the
             z-scores of the scenario return periods have a mean within +/-0.3 and a
@@ -450,7 +438,7 @@ class TestBacktest(TraceableTestCase):
         Purpose: the counter-based random numbers (SplitMix64 finaliser of the address) replace
             numpy's generator: they must be uniform in (0, 1) and independent between years,
             ranks, LoBs and streams.
-        Source: multiline/simulation.py (RandomStreams); statistical tests at 1,000,000 values.
+        Source: multiline/simulation/random_streams.py (RandomStreams); statistical tests at 1,000,000 values.
         Expected: every value in (0, 1); Kolmogorov-Smirnov p-value above 0.001 for the year,
             severity and miss streams; mean and variance within 4.5 standard errors of 1/2 and
             1/12; correlation between consecutive years, ranks 0 and 1 of a year, two LoBs, the
@@ -498,14 +486,14 @@ class TestBacktest(TraceableTestCase):
             order of the perils, and the number of processes must stay within the processors and
             the memory of the computer. The worker processes are started with "spawn", the only
             method on Windows (each process starts a fresh Python).
-        Source: multiline/pipeline.py (simulate_perils, worker_count).
+        Source: multiline/run/parallel.py (simulate_perils, worker_count).
         Expected: 3 perils, run with 3 workers and with 1: every CSV output identical byte for
             byte, run.log identical once the time stamps and the line on the number of workers are
             removed, exit code 0 both times; worker_count: 1 for one peril or one processor, at most
             processors - 1 and the number of perils, at least 1 when memory is short.
         """
         import re
-        from multiline.pipeline import peril_memory, worker_count
+        from multiline.run.parallel import peril_memory, worker_count
         with tempfile.TemporaryDirectory() as tmp:
             inputs = Path(tmp) / "inputs"
             for name, zone in (("first", "France"), ("second", "Germany"), ("third", "Spain")):
@@ -532,7 +520,7 @@ class TestBacktest(TraceableTestCase):
                             f"{len(log_lines(outputs[1]))} lines")
 
         peril, _ = calibrated(TEST_INPUTS / "multi_lob" / "Construction")
-        from multiline.model import RunSettings
+        from multiline.common.model import RunSettings
         settings = RunSettings(simulated_years=1_000_000, catfile_years=50_000)
         perils = {f"p{i}": (peril, None) for i in range(6)}
         need = peril_memory(peril, settings)
@@ -633,7 +621,7 @@ class TestParityWithR(TraceableTestCase):
 
         peril, calibration = calibrated(TEST_INPUTS / "multi_lob" / "Construction")
         lob = calibration.lobs["Liability_General"]
-        from multiline.oep import oep_return_period
+        from multiline.severity.oep import oep_return_period
         rp = float(oep_return_period(lob.frequency, lob.severity, 2_849_163.95869426))
         z_score = (R_YEARS / rp - R_YEARS / 50) / math.sqrt(R_YEARS / 50 * (1 - 1 / 50))
         self.check_true("Liability_General: R's 2.849 M at RP 50 is Monte Carlo noise (|z| < 3)", abs(z_score) < 3,

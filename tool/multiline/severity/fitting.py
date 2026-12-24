@@ -15,7 +15,7 @@ chosen in Distributions_LoB.csv; custom LoBs take their percentile table as is.
 R sources (02_functions/): 2-fit_scenarios.R (driver), 2-fit_scenarios_poisson.R,
 2-fit_scenarios_negbin.R, 2-fit_custom.R. The fitting functions below are line-by-line
 ports, including the starting points, the stopping rules and the Nelder-Mead of R's
-optim() (multiline/optimize.py), so that Python finds the same parameters as R. Each
+optim() (multiline/severity/optimizer.py), so that Python finds the same parameters as R. Each
 function names its R counterpart. Differences with R (validation/docs/r_bugs.md):
 
     * BUG-005: the Negative Binomial GPD fallback started Nelder-Mead from a 3-value
@@ -38,11 +38,11 @@ import numpy as np
 from scipy.special import ndtr, ndtri
 from scipy.stats import nbinom
 
-from multiline.distributions import Custom, GeneralizedPareto, Lognormal, ParetoRightTruncated, Weibull
-from multiline.frequency import NEGATIVE_BINOMIAL, POISSON, peril_frequency, thin
-from multiline.model import SeverityLaw
-from multiline.oep import oep_loss
-from multiline.optimize import OptimisationError, nelder_mead
+from multiline.common.model import SeverityLaw
+from multiline.frequency.laws import NEGATIVE_BINOMIAL, POISSON, peril_frequency, thin
+from multiline.severity.laws import Custom, GeneralizedPareto, Lognormal, ParetoRightTruncated, Weibull
+from multiline.severity.oep import oep_loss
+from multiline.severity.optimizer import OptimisationError, nelder_mead
 
 ABSTOL = 1e-10                     # R: optim(..., control = list(abstol = 1e-10))
 NEWTON_TOLERANCE = 1.49011611938477e-08

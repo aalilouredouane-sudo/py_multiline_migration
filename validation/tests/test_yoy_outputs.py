@@ -10,10 +10,11 @@ from pathlib import Path
 import pandas as pd
 from openpyxl import load_workbook
 
-from multiline.pipeline import run
-from multiline.simulation import TOTAL
-from multiline.yoy import STEPS
-from multiline.yoy_outputs import (CHANGE_HEADER, FIGURE_HEADER, NOTES, YOY_CHANGES_FILE, YOY_DIR, YOY_FILE)
+from multiline.common.layout import YOY_CHANGES_FILE, YOY_DIR, YOY_FILE
+from multiline.reporting.yoy_tables import CHANGE_HEADER, FIGURE_HEADER, NOTES
+from multiline.run.orchestration import run
+from multiline.simulation.losses import TOTAL
+from multiline.yoy.steps import STEPS
 from tests.builders import write_peril, write_run_settings
 from tests.evidence import TraceableTestCase
 from tests.test_report import report_data
@@ -70,7 +71,7 @@ class TestYoyOutputs(TraceableTestCase):
 
         Purpose: the figures and the effects of every step, and what changed, are written for
             each peril as plain tables (tool/docs/yoy.md section 6).
-        Source: tool/docs/yoy.md section 6; multiline/yoy_outputs.py.
+        Source: tool/docs/yoy.md section 6; multiline/reporting/yoy_tables.py.
         Expected: in <peril>/yoy: yoy.csv with its header, one row per step (0a to 9) and column
             (total and the 5 LoBs of N-1 and N); total STEC of 0a = stec.csv of the previous run
             (relative 1e-13: the catfile has 15 significant digits) and of step 9 = stec.csv of the
@@ -166,7 +167,7 @@ class TestYoyOutputs(TraceableTestCase):
 
         Purpose: the year-on-year results are in the run report (tab per peril) and in the run
             summary (one row per peril).
-        Source: tool/docs/yoy.md section 6; multiline/report_html.py (yoyBlock); multiline/outputs.py.
+        Source: tool/docs/yoy.md section 6; multiline/reporting/assets/report.js (yoyBlock); multiline/reporting/summary.py.
         Expected: report.html carries the YoY content of Aviation (previous year, steps 0a to 9,
             waterfall from N-1 published to N, the notes on the Monte Carlo noise of the LoB
             figures at steps 1, 8, 9 and on the frequency of fitted LoBs, the warning YOY-RENAME

@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.special import ndtr, ndtri
 
-from multiline.model import SeverityLaw
+from multiline.common.model import SeverityLaw
 
 
 def _as_array(values):

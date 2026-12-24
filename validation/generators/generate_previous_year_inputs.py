@@ -40,17 +40,18 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # validation/: folders of the repository
 import paths  # noqa: E402
-from multiline.calibration import calibrate_peril  # noqa: E402
-from multiline.checks import is_positive_semidefinite  # noqa: E402
-from multiline.frequency import peril_frequency  # noqa: E402
-from multiline.inputs import load_folder  # noqa: E402
-from multiline.issues import IssueLog  # noqa: E402
-from multiline.model import SeverityLaw  # noqa: E402
-from multiline.workbooks import FOLDER_KEY, PARAMETERS_FILE, build_parameters_workbook, read_parameters_values, read_parameters_workbook  # noqa: E402,E501
-from multiline.yoy import lob_problems  # noqa: E402
-from multiline.simulation import TOTAL  # noqa: E402
-from multiline.yoy_inputs import MAPPING_FILE  # noqa: E402
-from multiline.yoy_outputs import YOY_CHANGES_FILE, YOY_DIR, YOY_FILE  # noqa: E402
+from multiline.common.issues import IssueLog  # noqa: E402
+from multiline.common.layout import YOY_CHANGES_FILE, YOY_DIR, YOY_FILE  # noqa: E402
+from multiline.common.model import SeverityLaw  # noqa: E402
+from multiline.frequency.laws import peril_frequency  # noqa: E402
+from multiline.inputs.checks import is_positive_semidefinite  # noqa: E402
+from multiline.inputs.parameters import (FOLDER_KEY, PARAMETERS_FILE, build_parameters_workbook,  # noqa: E402
+                                         read_parameters_values, read_parameters_workbook)
+from multiline.inputs.reading import load_folder  # noqa: E402
+from multiline.severity.fitting import calibrate_peril  # noqa: E402
+from multiline.simulation.losses import TOTAL  # noqa: E402
+from multiline.yoy.previous_year import MAPPING_FILE  # noqa: E402
+from multiline.yoy.steps import lob_problems  # noqa: E402
 
 PREVIOUS, CURRENT, MANIFEST, CHECK = "previous", "current", "known_changes.csv", "check_changes.csv"
 MANIFEST_HEADER = ["peril", "kind", "step", "LoB", "item", "N-1 value", "N value"]
@@ -469,7 +470,7 @@ def method_effect(peril, path):
 
 def run_and_check(target, workers=None):
     """Run the previous year, then the current year with its year-on-year analysis; check the changes."""
-    from multiline.pipeline import run
+    from multiline.run.orchestration import run
     target = Path(target)
     outputs = target / "outputs"
     code = run(target / PREVIOUS, output_dir=outputs / PREVIOUS, workers=workers)

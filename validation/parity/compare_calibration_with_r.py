@@ -1,7 +1,7 @@
 """Large comparison of the severity calibration between the R tool and Python, with an Excel report.
 
 Runs the fitting functions of the R tool (2-fit_scenarios_poisson.R, 2-fit_scenarios_negbin.R)
-and of multiline.calibration on a grid of scenarios and frequencies: feasible scenarios
+and of multiline.severity.fitting on a grid of scenarios and frequencies: feasible scenarios
 (closed forms) and scenarios the closed forms cannot reach (Nelder-Mead fallbacks),
 Poisson and Negative Binomial, the four fitted laws.
 
@@ -47,11 +47,10 @@ from openpyxl.styles import Alignment, Font, PatternFill  # noqa: E402
 from openpyxl.utils import get_column_letter  # noqa: E402
 
 from multiline import __version__  # noqa: E402
-from multiline.calibration import (  # noqa: E402
-    FIT_FUNCTIONS, FitError, _build_severity, _Table, fit_negbin_gpd, fitted_return_periods, reproduces_scenarios,
-)
-from multiline.frequency import NEGATIVE_BINOMIAL, POISSON, FrequencyModel, minimum_return_period  # noqa: E402
-from multiline.model import Scenario, SeverityLaw  # noqa: E402
+from multiline.common.model import Scenario, SeverityLaw  # noqa: E402
+from multiline.frequency.laws import FrequencyModel, NEGATIVE_BINOMIAL, POISSON, minimum_return_period  # noqa: E402
+from multiline.severity.fitting import (FIT_FUNCTIONS, FitError, _Table, _build_severity, fit_negbin_gpd,  # noqa: E402
+                                        fitted_return_periods, reproduces_scenarios)
 
 DEFAULT_R_FUNCTIONS = paths.R_FUNCTIONS_DIR
 DEFAULT_OUTPUT = paths.OUTPUT_ROOT / "parity"
@@ -371,7 +370,7 @@ def run_comparison(r_functions=DEFAULT_R_FUNCTIONS, output=DEFAULT_OUTPUT):
     python_seconds = time.perf_counter() - start
     meta = {
         "Date": f"{started:%Y-%m-%d %H:%M}",
-        "Python tool": f"multiline {__version__} (multiline.calibration, multiline.optimize)",
+        "Python tool": f"multiline {__version__} (multiline.severity.fitting, multiline.severity.optimizer)",
         "R tool": f"{os.path.relpath(Path(r_functions) / '2-fit_scenarios_poisson.R', REPO_DIR)}, {os.path.relpath(Path(r_functions) / '2-fit_scenarios_negbin.R', REPO_DIR)}",
         "R version": r_version,
         "Python version": f"{platform.python_version()}, numpy {np.__version__}",

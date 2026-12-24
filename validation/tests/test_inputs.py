@@ -9,15 +9,13 @@ from pathlib import Path
 import numpy as np
 import openpyxl
 
-from multiline.inputs import load_peril, read_run_settings
-from multiline.issues import IssueLog
-from multiline.legacy import convert_legacy_inputs
-from multiline.model import SIMULATION_SEED, SeverityLaw, parse_severity_law
-from multiline.pipeline import find_peril_dirs
-from multiline.referential import (
-    CURRENCIES, ENTITIES, PERILS, REFERENTIAL, ZONES, canonical_name, code_of, resolve_code,
-)
-from multiline.workbooks import PERILS_FIRST_ROW, PERILS_KEY_ROW, read_parameters_workbook
+from multiline.common.issues import IssueLog
+from multiline.common.model import SIMULATION_SEED, SeverityLaw, parse_severity_law
+from multiline.common.referential import (CURRENCIES, ENTITIES, PERILS, REFERENTIAL, ZONES, canonical_name, code_of,
+                                          resolve_code)
+from multiline.inputs.legacy import convert_legacy_inputs
+from multiline.inputs.parameters import PERILS_FIRST_ROW, PERILS_KEY_ROW, read_parameters_workbook
+from multiline.inputs.reading import find_peril_dirs, load_peril, read_run_settings
 from tests.builders import BASE_CUSTOM, BASE_LOBS, BASE_PARAMETERS, update_parameters_workbook, write_peril, write_run_settings
 from tests.evidence import TraceableTestCase
 
@@ -220,7 +218,7 @@ class InputsTest(TraceableTestCase):
         Purpose: legacy user_choice files use the R spellings (with typos); users may also type
             a currency ISO code.
         Source: R lists of PS6_multiline_main_eframe_Local.R lines 91-96 (legacy spellings);
-            multiline/referential.py.
+            multiline/common/referential.py.
         Expected: "Euro Member Countries", "EUR" and "eur" -> EUR; "Health-PA-WC" -> HE;
             "Terror" -> TE;
             "United Kingdom Pound" -> GBP; "  axa   uk " -> AXA UK; unknown values -> None.
@@ -242,7 +240,7 @@ class InputsTest(TraceableTestCase):
         Purpose: entities set the run options in the input folder, never in the code; the seed
             is fixed and cannot be changed by the user.
         Source: migration decisions of 2026-12-20 (no parameter in main.py; fixed seed not
-            editable; outputs always comma / dot); multiline/workbooks.py specs.
+            editable; outputs always comma / dot); multiline/inputs/parameters.py specs.
         Expected: without parameters.xlsx, defaults (1,000,000 / 50,000 years) and a warning;
             with the file, the values of its Run sheet, the output folder and the previous year
             folder resolved relative to the input folder, without warning; no seed and no CSV format in
@@ -279,7 +277,7 @@ class InputsTest(TraceableTestCase):
         """[INP-017] parameters.xlsx is read by key, not by row or column position
 
         Purpose: users may move rows or columns and rename labels without breaking the reading.
-        Source: multiline/workbooks.py (keys in the hidden column A of the Run sheet and in the
+        Source: multiline/inputs/parameters.py (keys in the hidden column A of the Run sheet and in the
             hidden row of the Perils sheet).
         Expected: after moving the Run rows, swapping the frequency mean / variance columns of
             the Perils sheet and renaming every label, the values read are unchanged.
@@ -313,7 +311,7 @@ class InputsTest(TraceableTestCase):
         Purpose: entities type folder paths by hand (Windows backslashes, other case, ./
             prefix, nested folders); the row of the Perils sheet must still be found, and it
             has priority over a legacy user_choice file left in the folder.
-        Source: migration decision of 2026-12-21 (single parameters.xlsx); multiline/inputs.py
+        Source: migration decision of 2026-12-21 (single parameters.xlsx); multiline/inputs/reading.py
             (folder_key).
         Expected: "./Aviation", "ENTITY1\\marine\\" and "entity1/Hull Cover" match the
             folders Aviation, Entity1/Marine and Entity1/Hull Cover: the three perils load with
@@ -343,7 +341,7 @@ class InputsTest(TraceableTestCase):
 
         Purpose: values typed in Excel as text ("0,1", "1 000 000") must be understood;
             impossible values must be reported with the parameter name.
-        Source: convert_parameter in multiline/inputs.py.
+        Source: convert_parameter in multiline/inputs/reading.py.
         Expected: "0,1" -> 0.1, "1 000 000" -> 1000000, 2027.0 -> 2027; 2027.5, "abc" and -1
             give CHK-PARAM-VALUE errors naming the parameter.
         """

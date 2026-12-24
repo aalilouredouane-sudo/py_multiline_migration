@@ -10,7 +10,8 @@ import unittest
 from pathlib import Path
 
 import paths
-from multiline.pipeline import find_peril_dirs, run
+from multiline.inputs.reading import find_peril_dirs
+from multiline.run.orchestration import run
 from tests.builders import modified_lobs, write_peril, write_run_settings
 from tests.evidence import TraceableTestCase
 
@@ -127,7 +128,7 @@ class TestPipeline(TraceableTestCase):
         """[APP-006] Invalid run settings stop the run with a clear message
 
         Purpose: run settings apply to every peril; the run must not start with wrong settings.
-        Source: multiline/pipeline.py; CHK-RUN-SETTINGS.
+        Source: multiline/run/orchestration.py; CHK-RUN-SETTINGS.
         Expected: exit code 1, the error and "fix the Run sheet of parameters.xlsx" in the log, no exception.
         """
         with tempfile.TemporaryDirectory() as tmp:
@@ -147,7 +148,7 @@ class TestPipeline(TraceableTestCase):
 
         Purpose: a wrong row in parameters.xlsx (e.g. a misspelt folder) must not block the
             perils that are correct, but the run must end in error so it is not missed.
-        Source: migration decision of 2026-12-21 (single parameters.xlsx); multiline/pipeline.py.
+        Source: migration decision of 2026-12-21 (single parameters.xlsx); multiline/run/orchestration.py.
         Expected: exit code 1; the valid peril reported OK in the log; input_checks.csv holds
             the CHK-PERIL-FOLDER error on the "(run)" line with the Excel row.
         """

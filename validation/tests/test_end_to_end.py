@@ -12,7 +12,8 @@ import openpyxl
 import pandas as pd
 
 import paths
-from multiline.pipeline import EXCEL_REPORT_FILE, REPORT_FILE, run
+from multiline.common.layout import EXCEL_REPORT_FILE, REPORT_FILE
+from multiline.run.orchestration import run
 from tests.evidence import TraceableTestCase
 from tests.test_report import report_data
 

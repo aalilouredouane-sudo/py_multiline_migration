@@ -1,5 +1,5 @@
 """Content of the run report: one plain dictionary per peril, shared by the HTML report
-(multiline.report_html) and the Excel report of each peril (multiline.report_excel).
+(multiline.reporting.html) and the Excel report of each peril (multiline.reporting.excel).
 
 The dictionaries hold only numbers, strings and lists (JSON-ready): the reports are
 written once every peril is done, after the simulations have been released.
@@ -17,14 +17,14 @@ from pathlib import Path
 import numpy as np
 
 from multiline import __version__
-from multiline.checks import catfile_name, peril_status
-from multiline.distributions import Custom
-from multiline.downsizing import CATFILE_RETURN_PERIODS
-from multiline.frequency import minimum_return_period
-from multiline.model import SIMULATION_SEED
-from multiline.oep import oep_loss
-from multiline.simulation import CURVE_RETURN_PERIODS, TOTAL
-from multiline.yoy_outputs import yoy_report
+from multiline.common.model import SIMULATION_SEED
+from multiline.downsizing.backtest import CATFILE_RETURN_PERIODS
+from multiline.frequency.laws import minimum_return_period
+from multiline.inputs.checks import catfile_name, peril_status
+from multiline.reporting.yoy_tables import yoy_report
+from multiline.severity.laws import Custom
+from multiline.severity.oep import oep_loss
+from multiline.simulation.losses import CURVE_RETURN_PERIODS, TOTAL
 
 # Return periods of the summary table: "Summary AOP OEP" sheet of the R Result Report
 SUMMARY_RETURN_PERIODS = [2, 3, 5, 7, 10, 11, 13, 14, 17, 20, 25, 33, 50, 100, 111, 125, 143, 167, 200, 250, 333, 500,
@@ -33,7 +33,7 @@ KEY_RETURN_PERIOD = 200
 CHART_POINTS = 200               # return periods drawn on the AEP / OEP charts (log scale)
 CALIBRATION_POINTS = 160         # return periods drawn on the calibration charts
 CALIBRATION_MAX_RP = 2000        # as R trace.fitted.models
-LIMITATIONS_FILE = Path(__file__).resolve().parents[1] / "docs" / "limitations.md"
+LIMITATIONS_FILE = Path(__file__).resolve().parents[2] / "docs" / "limitations.md"
 
 
 def _number(value):

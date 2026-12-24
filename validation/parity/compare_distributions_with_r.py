@@ -2,7 +2,7 @@
 
 Three values per comparison:
     R       the legacy R functions (0-DistributionS4.R, 1-generalfunctions.R), run with Rscript
-    Python  multiline.distributions, multiline.frequency, multiline.oep
+    Python  multiline.severity.laws, multiline.frequency.laws, multiline.severity.oep
     Exact   the same formula computed with 50 significant digits (mpmath), from the same
             double-precision inputs: the arbiter when R and Python differ
 
@@ -40,18 +40,11 @@ from openpyxl.styles import Alignment, Font, PatternFill  # noqa: E402
 from openpyxl.utils import get_column_letter  # noqa: E402
 
 from multiline import __version__  # noqa: E402
-from multiline.distributions import (  # noqa: E402
-    Custom,
-    GeneralizedPareto,
-    Lognormal,
-    ParetoRightTruncated,
-    Weibull,
-    from_r_parameters,
-)
-from multiline.frequency import NEGATIVE_BINOMIAL, POISSON, FrequencyModel, peril_frequency, thin  # noqa: E402
-from multiline.inputs import load_peril  # noqa: E402
-from multiline.oep import oep_loss, oep_return_period  # noqa: E402
-from multiline.pipeline import find_peril_dirs  # noqa: E402
+from multiline.frequency.laws import FrequencyModel, NEGATIVE_BINOMIAL, POISSON, peril_frequency, thin  # noqa: E402
+from multiline.inputs.reading import find_peril_dirs, load_peril  # noqa: E402
+from multiline.severity.laws import (Custom, GeneralizedPareto, Lognormal, ParetoRightTruncated, Weibull,  # noqa: E402
+                                     from_r_parameters)
+from multiline.severity.oep import oep_loss, oep_return_period  # noqa: E402
 
 DEFAULT_R_FUNCTIONS = paths.R_FUNCTIONS_DIR
 DEFAULT_OUTPUT = paths.OUTPUT_ROOT / "parity"
@@ -719,7 +712,7 @@ def run_comparison(r_functions=DEFAULT_R_FUNCTIONS, output=DEFAULT_OUTPUT):
     r_runs = r_run_rows()
     meta = {
         "Date": f"{started:%Y-%m-%d %H:%M}",
-        "Python tool": f"multiline {__version__} (multiline.distributions, multiline.frequency, multiline.oep)",
+        "Python tool": f"multiline {__version__} (multiline.severity.laws, multiline.frequency.laws, multiline.severity.oep)",
         "R tool": f"{os.path.relpath(Path(r_functions) / '0-DistributionS4.R', REPO_DIR)}, {os.path.relpath(Path(r_functions) / '1-generalfunctions.R', REPO_DIR)}",
         "R version": r_version,
         "Python version": f"{platform.python_version()}, numpy {np.__version__}, mpmath {mpmath.__version__}",

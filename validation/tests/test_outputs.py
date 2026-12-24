@@ -8,11 +8,11 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 
-from multiline.downsizing import CatfileError
-from multiline.frequency import FrequencyModel
-from multiline.outputs import (r_number, severity_table_name, write_calibration,
-                               write_frequency, write_remetrica_catfile)
-from multiline.pipeline import run
+from multiline.downsizing.catfile import CatfileError
+from multiline.frequency.laws import FrequencyModel
+from multiline.reporting.tables import (r_number, severity_table_name, write_calibration, write_frequency,
+                                        write_remetrica_catfile)
+from multiline.run.orchestration import run
 from tests.builders import BASE_CUSTOM, write_peril, write_run_settings
 from tests.evidence import TraceableTestCase
 from tests.test_downsizing import r_catfile, r_catfile_runs
@@ -221,8 +221,8 @@ class TestRunOutputs(TraceableTestCase):
             OUT-CATFILE for that peril in input_checks.csv, status ERROR in summary.xlsx,
             no catfile for it; the second peril has its catfile; exit code 1.
         """
-        from multiline import pipeline
-        real = pipeline.build_catfile
+        import multiline.run.peril as peril_run
+        real = peril_run.build_catfile
         calls = []
 
         def failing_first(result, *args, **kwargs):
@@ -237,7 +237,7 @@ class TestRunOutputs(TraceableTestCase):
             write_peril(inputs / "second", parameters={"zone": "Germany"})
             write_run_settings(inputs, {"simulated_years": 10_000, "catfile_years": 1_000, "plots": "No"})
             output = Path(tmp) / "out"
-            with mock.patch.object(pipeline, "build_catfile", failing_first), \
+            with mock.patch.object(peril_run, "build_catfile", failing_first), \
                     self.assertLogs("multiline", level="INFO"):
                 # one peril at a time: the patched build_catfile exists in this process only
                 exit_code = run(inputs, output_dir=output, workers=1)

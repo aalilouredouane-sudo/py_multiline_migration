@@ -33,8 +33,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # validation/: folders of the repository
 import paths  # noqa: E402
 import generate_sample_inputs as base  # noqa: E402
-from multiline.frequency import peril_frequency  # noqa: E402
-from multiline.workbooks import FOLDER_KEY, PARAMETERS_FILE, build_parameters_workbook  # noqa: E402
+from multiline.frequency.laws import peril_frequency  # noqa: E402
+from multiline.inputs.parameters import FOLDER_KEY, PARAMETERS_FILE, build_parameters_workbook  # noqa: E402
 
 DEFAULT_SEED = 20261223
 R_PERILS = {name: lines for name, lines in base.PERILS.items() if name not in ("Cyber", "Liability")}

@@ -23,11 +23,11 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # validation/: folders of the repository
 import paths  # noqa: E402
 REPO = paths.REPO_DIR
-from multiline.inputs import find_peril_dirs, load_perils, read_parameters, read_run_settings  # noqa: E402
-from multiline.issues import IssueLog  # noqa: E402
-from multiline.simulation import TOTAL  # noqa: E402
-from multiline.yoy import STEPS, YoyError, run_yoy  # noqa: E402
-from multiline.yoy_inputs import load_previous_year  # noqa: E402
+from multiline.common.issues import IssueLog  # noqa: E402
+from multiline.inputs.reading import find_peril_dirs, load_perils, read_parameters, read_run_settings  # noqa: E402
+from multiline.simulation.losses import TOTAL  # noqa: E402
+from multiline.yoy.previous_year import load_previous_year  # noqa: E402
+from multiline.yoy.steps import STEPS, YoyError, run_yoy  # noqa: E402
 
 OUTPUT_ROOT = paths.OUTPUT_ROOT / "yoy_validation"
 REVERSE = STEPS[:3] + tuple(reversed(STEPS[3:-1])) + STEPS[-1:]

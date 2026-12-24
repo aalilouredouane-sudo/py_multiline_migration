@@ -19,31 +19,50 @@ tool/
 ├── docs/
 │   ├── yoy.md               # year-on-year analysis: steps, method, outputs
 │   └── limitations.md       # known limitations of the model (shown in the report)
-└── multiline/               # model package
-    ├── pipeline.py          # run orchestration
-    ├── inputs.py            # reading of the input folder (current and legacy formats)
-    ├── csv_files.py         # CSV reading with automatic format detection
-    ├── checks.py            # input consistency checks
-    ├── workbooks.py         # parameters.xlsx: specifications, generation, reading
-    ├── referential.py       # allowed entities, perils, zones, currencies and their codes
-    ├── frequency.py         # frequency model (Poisson / Negative Binomial, miss factors)
-    ├── distributions.py     # severity laws (Lognormal, Weibull, GPD, Pareto RT, custom table)
-    ├── oep.py               # OEP curve of a LoB: loss at a return period and back
-    ├── calibration.py       # severity laws fitted on the two scenarios of each LoB
-    ├── optimize.py          # Nelder-Mead minimiser (exact port of R's optim)
-    ├── simulation.py        # simulated event losses, annual AEP / OEP, scenario backtest
-    ├── downsizing.py        # downsizing to the ReMetrica catfile, STEC, downsizing backtest
-    ├── outputs.py           # output files of each peril and summary.xlsx
-    ├── report.py            # content of the reports (one plain dictionary per peril)
-    ├── report_html.py       # report.html of the run (self-contained, interactive charts)
-    ├── report_excel.py      # result_report.xlsx of each peril
-    ├── model.py             # data model of the inputs
-    ├── issues.py            # collection of input problems
-    ├── legacy.py            # conversion of legacy (R) input folders
-    ├── yoy_inputs.py        # year-on-year analysis: inputs of the previous year (tool/docs/yoy.md)
-    ├── yoy.py               # year-on-year analysis: step engine (steps 0b to 9)
-    ├── yoy_outputs.py       # year-on-year analysis: tables, waterfall, report content
-    └── logs.py              # console + run.log logging
+└── multiline/               # model package, one sub-package per step of the calibration
+    ├── run/                 # run of the model
+    │   ├── orchestration.py #   inputs, calibration, perils, outputs, reports (run())
+    │   ├── peril.py         #   one peril: simulation, backtest, downsizing, outputs, year-on-year steps
+    │   └── parallel.py      #   perils in parallel (worker processes, memory, replay of the logs)
+    ├── common/              # shared building blocks
+    │   ├── model.py         #   data model of the inputs
+    │   ├── referential.py   #   allowed entities, perils, zones, currencies and their codes
+    │   ├── issues.py        #   collection of input problems
+    │   ├── layout.py        #   names of the files and folders of a run folder
+    │   └── logs.py          #   console + run.log logging
+    ├── inputs/              # step 1: inputs
+    │   ├── parameters.py    #   parameters.xlsx: specifications, generation, reading
+    │   ├── reading.py       #   reading of the input folder (current and legacy formats)
+    │   ├── csv_format.py    #   CSV reading with automatic format detection
+    │   ├── checks.py        #   input consistency checks
+    │   └── legacy.py        #   conversion of legacy (R) input folders
+    ├── frequency/           # step 2: frequency
+    │   └── laws.py          #   Poisson / Negative Binomial, miss factors
+    ├── severity/            # step 3: severity
+    │   ├── laws.py          #   Lognormal, Weibull, GPD, Pareto RT, custom table
+    │   ├── fitting.py       #   laws fitted on the two scenarios of each LoB
+    │   ├── optimizer.py     #   Nelder-Mead minimiser (exact port of R's optim)
+    │   └── oep.py           #   OEP curve of a LoB: loss at a return period and back
+    ├── simulation/          # step 4: simulation
+    │   ├── random_streams.py #  random numbers at fixed addresses, events per year
+    │   ├── copula.py        #   Gaussian copula (factor of the correlation matrix)
+    │   ├── losses.py        #   event losses, annual AEP / OEP, simulated curves
+    │   └── backtest.py      #   scenario backtest
+    ├── downsizing/          # step 5: downsizing
+    │   ├── catfile.py       #   kept years, ReMetrica catfile
+    │   └── backtest.py      #   downsizing backtest, STEC
+    ├── reporting/           # step 6: outputs and reports
+    │   ├── tables.py        #   output files of each peril
+    │   ├── summary.py       #   summary.xlsx
+    │   ├── content.py       #   content of the reports (one plain dictionary per peril)
+    │   ├── html.py          #   report.html (self-contained, interactive charts)
+    │   ├── assets/          #   page, style sheet and script of report.html
+    │   ├── excel.py         #   result_report.xlsx of each peril
+    │   ├── yoy_tables.py    #   year-on-year tables, waterfall, report content
+    │   └── reports.py       #   writing of every report of the run
+    └── yoy/                 # year-on-year analysis (docs/yoy.md)
+        ├── previous_year.py #   inputs of the previous year
+        └── steps.py         #   step engine (steps 0a to 9)
 ```
 
 ### Input folder
@@ -248,72 +267,28 @@ is usually small (docs/yoy.md).
 
 ## Code description
 
-### `multiline.pipeline`
+One sub-package per step of the calibration (`inputs`, `frequency`, `severity`, `simulation`,
+`downsizing`, `reporting`), `yoy` for the year-on-year analysis and `common` for what every step
+uses; `run` drives them. The imports go one way only, without cycle: `common` ← `frequency` ←
+`inputs`, `severity` ← `simulation` ← `downsizing` ← `yoy` ← `reporting` ← `run` (a package
+imports only packages on its left).
+
+### `multiline.run`
 Reads `parameters.xlsx` and the run settings, finds the peril folders (any folder holding
 `Multiline_miss_factors.csv`, or a legacy `user_choice` file), copies the inputs to the output
 folder, reads and checks every peril, calibrates, simulates, downsizes and writes the
 outputs of the perils in parallel (one worker process per peril; a simulation is released once
-written), then writes
+written, `parallel.py`; one peril: `peril.py`; the whole run: `orchestration.py`), then writes
 `input_checks.csv`, `summary.xlsx`, the reports and the summary. A report that cannot be
 written is logged as an error and never stops the run. Returns a
 process exit code; errors are logged, never raised to the user.
 
-### `multiline.yoy_inputs`
-Year-on-year analysis (docs/yoy.md): reads the previous year folder with the
-readers and checks of `multiline.inputs` (current format only: no R-specific code), matches its perils with those of N (entity and
-peril codes, then zone), applies the renames of `LoB_mapping_previous_year.csv`, converts the
-amounts to the unit of N and checks the currency. Returns, per N peril, the previous year
-inputs under the N LoB names with the run settings of the previous year (step 0b). Its
-problems go to their own logs, never to the N perils (tests YOY-001 to YOY-008).
+### `multiline.common`
+`model.py`: data classes of the inputs. `issues.py`: issue collection. `layout.py`: names of the
+files and folders of a run folder, in one place. `logs.py`: logging (console messages that a
+Windows console cannot show are written with "?" instead of failing).
 
-### `multiline.yoy`
-Year-on-year analysis (docs/yoy.md): the step engine. Step 0a gives the
-figures published last year, read in the catfile of the previous year run: in its output folder
-(`<peril>/catfile/`, checked against its `backtests/stec.csv`, the catfile prevailing with a
-warning) or, written by another tool, the only catfile with the LoB columns of the peril and its
-entity and peril codes in its name. From the previous year inputs,
-each step switches one group of inputs to N (0b N-1 recomputed, 0c run settings, 1 deleted
-LoBs, 2 frequency, 3 miss factors, 4 PML, 5 threshold, 6 scenarios and custom tables, 7 laws
-and custom <-> fitted switches, 8 correlations, 9 new and renamed LoBs = N), with the same random
-numbers at every step (addressed by LoB name; a renamed LoB keeps its previous year name until
-step 9). A switch that makes a LoB invalid (a mix of the two years, e.g. the N PML
-below the N-1 loss at RP2) is deferred to the next step and reported (`YOY-DEFERRED`). A step
-without change is not computed (effect exactly 0); a LoB is calibrated once per distinct input;
-a step that changes some LoBs copies the simulated losses of the others; step 9 is the N run.
-Each step is measured on its catfile: mean, AEP 200, OEP 200 and STEC of the total and of each
-LoB, total AEP at RP 10 to 500, diversification benefit. Run in the worker of the peril after
-its N outputs: the N outputs are the same with or without year-on-year analysis (YOY-025).
-The step table is written in `run.log`.
-
-### `multiline.yoy_outputs`
-Year-on-year analysis (docs/yoy.md section 6): writes `<peril>/yoy/yoy.csv` and
-`yoy_changes.csv` in the worker of the peril, right after its steps, and builds the content of
-the YoY sheet of `result_report.xlsx`, of the Year-on-year tab of `report.html` and of the YoY
-sheet of `summary.xlsx`: the waterfall from the published N-1 figure (or the recomputed one when
-the previous year outputs are not found) through the method effect and the steps to N, and the
-notes to read it (Monte Carlo noise of the LoB figures at steps 1, 8 and 9; frequency of fitted
-LoBs). A run without previous year writes none of it (YOY-024).
-
-### `multiline.inputs`
-Reads a peril folder into a `RawPeril` (values as read, invalid ones kept as `None` so that
-every problem is reported), runs the checks and assembles the validated `PerilInputs`,
-keyed and sorted by LoB name. Reads `parameters.xlsx` (sheet Run into `RunSettings`, one
-Perils row per peril matched by folder path) and checks the Perils rows against the folders.
-
-### `multiline.csv_files`
-Detects separator, decimal mark and encoding, parses numbers with thousands separators.
-
-### `multiline.checks`
-One function per family of checks, each issue with a stable code. Cross-peril checks
-(event ID range, catfile names) run once all perils are read.
-
-### `multiline.workbooks`
-Single list of parameter specifications used to generate `parameters.xlsx` (layout,
-drop-down lists, Excel check formulas) and to read it by key (hidden column A of the Run
-sheet, hidden key row of the Perils sheet), so rows and columns can be moved or renamed.
-
-### `multiline.referential`
-Allowed values and codes, revised for the migration (decisions of 2026-12-20): 12
+`referential.py`: Allowed values and codes, revised for the migration (decisions of 2026-12-20): 12
 entities (new codes: AXA Direct Japan ADJ, AXA Direct Korea ADK, AXA XL XL), 19 perils,
 zones = countries of the entities + WORLDWIDE + United States, currencies of the entities
 + USD. Entity, zone and currency are free: the lists are suggestions and a value
@@ -321,23 +296,38 @@ outside them is used as its own code in the catfile name (spaces and symbols rem
 spellings stay accepted (e.g. Health-PA-WC -> Health, Terror -> Terrorism, Euro Member
 Countries -> EUR).
 
+### `multiline.inputs`
+`reading.py`: Reads a peril folder into a `RawPeril` (values as read, invalid ones kept as `None` so that
+every problem is reported), runs the checks and assembles the validated `PerilInputs`,
+keyed and sorted by LoB name. Reads `parameters.xlsx` (sheet Run into `RunSettings`, one
+Perils row per peril matched by folder path) and checks the Perils rows against the folders.
+
+`csv_format.py`: Detects separator, decimal mark and encoding, parses numbers with thousands separators.
+
+`checks.py`: One function per family of checks, each issue with a stable code. Cross-peril checks
+(event ID range, catfile names) run once all perils are read.
+
+`parameters.py`: Single list of parameter specifications used to generate `parameters.xlsx` (layout,
+drop-down lists, Excel check formulas) and to read it by key (hidden column A of the Run
+sheet, hidden key row of the Perils sheet), so rows and columns can be moved or renamed.
+
+`legacy.py`: conversion of a legacy (R) input folder, used by `convert_r_inputs.py`.
+
 ### `multiline.frequency`
-Poisson or Negative Binomial (method of moments), thinning by the miss factor, smallest
+`laws.py`: Poisson or Negative Binomial (method of moments), thinning by the miss factor, smallest
 feasible return period, probability generating function and its inverse, ReMetrica
 parameters.
 
-### `multiline.distributions`
-Severity laws as small immutable classes with vectorised `cdf`, `survival`, `quantile`,
+### `multiline.severity`
+`laws.py`: Severity laws as small immutable classes with vectorised `cdf`, `survival`, `quantile`,
 `mean`, `variance`, `upper_bound`, and their parameters in the R and ReMetrica
 conventions. Checked value by value against the R functions and against scipy.stats;
 the R bugs fixed on the way are listed in [validation/docs/r_bugs.md](../validation/docs/r_bugs.md).
 
-### `multiline.oep`
-Loss at a return period, `F⁻¹(G⁻¹(1 − 1/RP))` capped by the PML, and return period of a
+`oep.py`: Loss at a return period, `F⁻¹(G⁻¹(1 − 1/RP))` capped by the PML, and return period of a
 loss, `1 / (1 − G(F(x)))`, with `G` the generating function of the LoB frequency.
 
-### `multiline.calibration`
-Fits the four severity laws of each scenario LoB on its two scenarios (RP1, Loss1) and
+`fitting.py`: Fits the four severity laws of each scenario LoB on its two scenarios (RP1, Loss1) and
 (RP2, Loss2), with its thinned frequency, and keeps the law chosen in
 `Distributions_LoB.csv`; a custom LoB takes its table. Line-by-line port of
 `2-fit_scenarios_poisson.R` and `2-fit_scenarios_negbin.R`: closed forms for the
@@ -349,8 +339,7 @@ GPD ending just above Loss2). Checked against R on the test runs (parameters wit
 1e-12) and on 28,800 fits (`validation/parity/compare_calibration_with_r.py`, no unexplained
 difference).
 
-### `multiline.optimize`
-Nelder-Mead minimiser, bit-for-bit port of R's `optim` (`nmmin` in R's `optim.c`):
+`optimizer.py`: Nelder-Mead minimiser, bit-for-bit port of R's `optim` (`nmmin` in R's `optim.c`):
 same simplex, moves, stopping rule, evaluation count and convergence code.
 
 ### `multiline.simulation`
@@ -383,29 +372,59 @@ of the AEP and OEP of the total and of each LoB. Annual losses add the events of
 in their order, as R. Identical to R bit for bit on R's own simulations
 (`validation/parity/compare_downsizing_with_r.py`).
 
-### `multiline.outputs`
-Writes the files of each peril (see the output table above) and `summary.xlsx`. The
+### `multiline.reporting`
+`tables.py`, `summary.py`: Writes the files of each peril (see the output table above) and `summary.xlsx`. The
 ReMetrica catfile is written as R's `write.csv` wrote it (quoted header and model ID,
 numbers with 15 significant digits in R's notation): same text as R for the same values.
 A custom LoB gets its own table file, referenced by a relative name (BUG-008).
 `compute_figures` gathers the AEP / OEP curves, STEC and downsizing backtest of a peril
 once (`PerilFigures`), for the output files and the reports.
 
-### `multiline.report`, `multiline.report_html`, `multiline.report_excel`
-Replace the R Result Report. `report.py` turns each peril (inputs, calibration, figures,
+`content.py`, `html.py`, `excel.py`, `reports.py`: Replace the R Result Report. `content.py` turns each peril (inputs, calibration, figures,
 backtests, issues; a peril in error keeps its issues) into a JSON-ready dictionary: AEP /
 OEP at the 24 return periods of the R report and on a log grid for the charts, STEC of
 every column, the OEP of every fitted law for the calibration charts, and the limitations
-of [docs/limitations.md](docs/limitations.md). `report_html.py` embeds it in one HTML page
+of [docs/limitations.md](docs/limitations.md). `html.py` embeds it in one HTML page
+(`assets/report.html`, with `report.css` and `report.js` inlined: one self-contained file)
 drawn by a small script (text only, no external resource, light and dark mode, a print
 layout with every tab shown; every chart has a tooltip, keyboard navigation and a table of
-its values; amounts of the HTML tables in millions, full amounts in `result_report.xlsx`). `report_excel.py` writes the
+its values; amounts of the HTML tables in millions, full amounts in `result_report.xlsx`). `excel.py` writes the
 short Excel report of each peril (layout of the AXA nuclear model report, native chart).
 The reports show the figures of the output files; they compute nothing new.
 
-### `multiline.model`, `multiline.issues`, `multiline.legacy`, `multiline.logs`
-Data classes of the inputs; issue collection; legacy folder conversion; logging (console
-messages that a Windows console cannot show are written with "?" instead of failing).
+`yoy_tables.py`: Year-on-year analysis (docs/yoy.md section 6): writes `<peril>/yoy/yoy.csv` and
+`yoy_changes.csv` in the worker of the peril, right after its steps, and builds the content of
+the YoY sheet of `result_report.xlsx`, of the Year-on-year tab of `report.html` and of the YoY
+sheet of `summary.xlsx`: the waterfall from the published N-1 figure (or the recomputed one when
+the previous year outputs are not found) through the method effect and the steps to N, and the
+notes to read it (Monte Carlo noise of the LoB figures at steps 1, 8 and 9; frequency of fitted
+LoBs). A run without previous year writes none of it (YOY-024).
+
+### `multiline.yoy`
+`previous_year.py`: Year-on-year analysis (docs/yoy.md): reads the previous year folder with the
+readers and checks of `multiline.inputs` (current format only: no R-specific code), matches its perils with those of N (entity and
+peril codes, then zone), applies the renames of `LoB_mapping_previous_year.csv`, converts the
+amounts to the unit of N and checks the currency. Returns, per N peril, the previous year
+inputs under the N LoB names with the run settings of the previous year (step 0b). Its
+problems go to their own logs, never to the N perils (tests YOY-001 to YOY-008).
+
+`steps.py`: Year-on-year analysis (docs/yoy.md): the step engine. Step 0a gives the
+figures published last year, read in the catfile of the previous year run: in its output folder
+(`<peril>/catfile/`, checked against its `backtests/stec.csv`, the catfile prevailing with a
+warning) or, written by another tool, the only catfile with the LoB columns of the peril and its
+entity and peril codes in its name. From the previous year inputs,
+each step switches one group of inputs to N (0b N-1 recomputed, 0c run settings, 1 deleted
+LoBs, 2 frequency, 3 miss factors, 4 PML, 5 threshold, 6 scenarios and custom tables, 7 laws
+and custom <-> fitted switches, 8 correlations, 9 new and renamed LoBs = N), with the same random
+numbers at every step (addressed by LoB name; a renamed LoB keeps its previous year name until
+step 9). A switch that makes a LoB invalid (a mix of the two years, e.g. the N PML
+below the N-1 loss at RP2) is deferred to the next step and reported (`YOY-DEFERRED`). A step
+without change is not computed (effect exactly 0); a LoB is calibrated once per distinct input;
+a step that changes some LoBs copies the simulated losses of the others; step 9 is the N run.
+Each step is measured on its catfile: mean, AEP 200, OEP 200 and STEC of the total and of each
+LoB, total AEP at RP 10 to 500, diversification benefit. Run in the worker of the peril after
+its N outputs: the N outputs are the same with or without year-on-year analysis (YOY-025).
+The step table is written in `run.log`.
 
 ### Windows robustness
 The entities run the tool on Windows. Run names are made valid folder names, paths longer

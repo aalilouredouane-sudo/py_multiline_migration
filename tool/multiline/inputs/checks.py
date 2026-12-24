@@ -26,8 +26,8 @@ import math
 
 import numpy as np
 
-from multiline.frequency import minimum_return_period, peril_frequency, thin
-from multiline.model import SeverityLaw, parse_severity_law
+from multiline.common.model import SeverityLaw, parse_severity_law
+from multiline.frequency.laws import minimum_return_period, peril_frequency, thin
 
 MISS_FACTORS_FILE = "Multiline_miss_factors.csv"
 CORRELATION_FILE = "Multiline_severity_correlation_matrix.csv"

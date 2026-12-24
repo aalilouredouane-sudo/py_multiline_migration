@@ -61,3 +61,11 @@ def close_logging():
     for handler in [h for h in logger.handlers if getattr(h, "_multiline_handler", False)]:
         logger.removeHandler(handler)
         handler.close()
+
+
+def log_issues(logger, title, log):
+    """Errors then warnings of an IssueLog in the run log, each line prefixed by title."""
+    for issue in log.errors:
+        logger.error(f"  {title}: {issue.describe()}")
+    for issue in log.warnings:
+        logger.warning(f"  {title}: {issue.describe()}")

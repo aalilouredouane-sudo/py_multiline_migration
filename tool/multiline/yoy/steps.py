@@ -41,14 +41,16 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 import pandas as pd
 
-from multiline.calibration import LobCalibration, PerilCalibration, fit_law, fitted_return_periods, r_mean
-from multiline.checks import infeasible_return_periods, scenario_value_problems
-from multiline.distributions import Custom
-from multiline.downsizing import STEC_RETURN_PERIOD, Catfile, build_catfile, r_order_statistic
-from multiline.frequency import peril_frequency, thin
-from multiline.issues import IssueLog
-from multiline.simulation import TOTAL, peril_seed, simulate_peril
-from multiline.yoy_inputs import rename_lobs
+from multiline.common.issues import IssueLog
+from multiline.downsizing.backtest import STEC_RETURN_PERIOD, r_order_statistic
+from multiline.downsizing.catfile import Catfile, build_catfile
+from multiline.frequency.laws import peril_frequency, thin
+from multiline.inputs.checks import infeasible_return_periods, scenario_value_problems
+from multiline.severity.fitting import LobCalibration, PerilCalibration, fit_law, fitted_return_periods, r_mean
+from multiline.severity.laws import Custom
+from multiline.simulation.losses import TOTAL, simulate_peril
+from multiline.simulation.random_streams import peril_seed
+from multiline.yoy.previous_year import rename_lobs
 
 # Groups of inputs switched from N-1 to N
 FREQUENCY = "frequency"

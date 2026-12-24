@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from multiline.csv_files import CsvFormatError, parse_number, read_csv_table
+from multiline.inputs.csv_format import CsvFormatError, parse_number, read_csv_table
 from tests.evidence import TraceableTestCase
 
 
@@ -33,7 +33,7 @@ class CsvDetectionTest(TraceableTestCase):
 
         Purpose: entities no longer declare the CSV format; English files must be read as such.
         Source: R tool input formats (user_choice "Input.format": English = comma separator
-            and dot decimal); detection rule in multiline/csv_files.py.
+            and dot decimal); detection rule in multiline/inputs/csv_format.py.
         Expected: separator ',', decimal '.', values 0.25 and 1500000.5 parsed exactly.
         """
         _, csv_format, numbers = self.read_numbers("LoBName,MissFactor\nA,0.25\nB,1500000.5\n")
@@ -72,7 +72,7 @@ class CsvDetectionTest(TraceableTestCase):
         """[INP-004] Tab-separated files (Excel copy-paste) are read
 
         Purpose: robustness to files saved as "text (tab delimited)" from Excel.
-        Source: detection rule in multiline/csv_files.py.
+        Source: detection rule in multiline/inputs/csv_format.py.
         Expected: separator tab, decimal '.', values parsed.
         """
         _, csv_format, numbers = self.read_numbers("LoBName\tMissFactor\nA\t0.25\nB\t0\n")
@@ -84,7 +84,7 @@ class CsvDetectionTest(TraceableTestCase):
 
         Purpose: files produced by Excel on Windows must be read whatever their encoding,
             line endings and number layout.
-        Source: detection rule in multiline/csv_files.py.
+        Source: detection rule in multiline/inputs/csv_format.py.
         Expected: UTF-8 BOM and Windows-1252 accented LoB names read correctly; CRLF and blank
             lines ignored; "1 500 000,5" (spaces / non-breaking spaces) and "2'000'000" parsed.
         """
@@ -116,7 +116,7 @@ class CsvDetectionTest(TraceableTestCase):
 
         Purpose: a wrong guess would silently multiply values by 1000; an ambiguous file must
             stop with a clear message.
-        Source: detection rule in multiline/csv_files.py (rule 3).
+        Source: detection rule in multiline/inputs/csv_format.py (rule 3).
         Expected: CsvFormatError mentioning the ambiguous decimal mark.
         """
         with self.assertRaises(CsvFormatError) as context:
@@ -127,7 +127,7 @@ class CsvDetectionTest(TraceableTestCase):
         """[INP-007] A file whose lines have different numbers of columns is rejected
 
         Purpose: a broken file must produce a clear message rather than misaligned values.
-        Source: detection rule in multiline/csv_files.py (rule 2).
+        Source: detection rule in multiline/inputs/csv_format.py (rule 2).
         Expected: CsvFormatError about the column separator; a file with no data line is
             also rejected.
         """
@@ -143,7 +143,7 @@ class CsvDetectionTest(TraceableTestCase):
 
         Purpose: in a decimal-comma file, a cell such as 1.5 is a typing error and must be
             reported, not read as 15 or 1.5.
-        Source: parse_number in multiline/csv_files.py.
+        Source: parse_number in multiline/inputs/csv_format.py.
         Expected: ValueError for '1.5' with decimal ',', for '1,5' with decimal '.', and for an
             empty cell; scientific notation '5e+05' accepted with both marks.
         """

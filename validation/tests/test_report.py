@@ -10,13 +10,14 @@ from unittest import mock
 import openpyxl
 import pandas as pd
 
-from multiline import pipeline
-from multiline.downsizing import CATFILE_RETURN_PERIODS
-from multiline.pipeline import EXCEL_REPORT_FILE, REPORT_FILE, run
-from multiline.report import (CHART_POINTS, KEY_RETURN_PERIOD, LIMITATIONS_FILE, SUMMARY_RETURN_PERIODS,
-                              chart_return_periods, read_limitations)
-from multiline.report_html import TEMPLATE, _json, write_html_report
-from multiline.simulation import CURVE_RETURN_PERIODS, TOTAL
+from multiline.common.layout import ENTITY_REPORTS_DIR, EXCEL_REPORT_FILE, REPORT_FILE
+from multiline.downsizing.backtest import CATFILE_RETURN_PERIODS
+from multiline.reporting.content import (CHART_POINTS, KEY_RETURN_PERIOD, LIMITATIONS_FILE, SUMMARY_RETURN_PERIODS,
+                                         chart_return_periods, read_limitations)
+from multiline.reporting.html import _json, template, write_html_report
+from multiline.reporting import reports
+from multiline.run.orchestration import run
+from multiline.simulation.losses import CURVE_RETURN_PERIODS, TOTAL
 from tests.builders import BASE_CUSTOM, modified_lobs, write_peril, write_run_settings
 from tests.evidence import TraceableTestCase
 
@@ -100,7 +101,7 @@ class TestReportScope(TraceableTestCase):
         Purpose: entity, peril and LoB names and file paths are free text written by the
             users; they are shown as text and can never be read as HTML or script.
         Source: HTML specification (a "</script>" inside a script element ends it);
-            multiline.report_html (DOM built with textContent only).
+            multiline/reporting/assets/report.js (DOM built with textContent only).
         Expected: _json of a text holding </script>, <!--, & and quotes has no <, > or &
             and reads back identical; a report whose run name and peril name hold
             "</script><img src=x onerror=alert(1)>" has as many "</script>" as the template
@@ -119,12 +120,12 @@ class TestReportScope(TraceableTestCase):
                                       "perils": [{"name": name, "status": "ERROR", "issues": []}],
                                       "limitations": [], "run_issues": []})
             text = path.read_text(encoding="utf-8")
-            self.check_equal("</script> count", text.count("</script>"), TEMPLATE.count("</script>"))
+            self.check_equal("</script> count", text.count("</script>"), template().count("</script>"))
             self.check_equal("names read back", report_data(path)["perils"][0]["name"], name)
         with self.assertRaises(ValueError):
             _json({"value": float("nan")})
         self.check_true("NaN refused", True)
-        script = TEMPLATE.split("<script>", 1)[1]
+        script = template().split("<script>", 1)[1]
         for unsafe in (".innerHTML", ".outerHTML", "insertAdjacentHTML", "document.write", "eval("):
             self.check_true(f"no {unsafe} in the page script", unsafe not in script)
 
@@ -335,7 +336,7 @@ class TestReportFailures(TraceableTestCase):
             write_peril(inputs / "first")
             write_run_settings(inputs, {"simulated_years": 10_000, "catfile_years": 1_000, "plots": "No"})
             output = Path(tmp) / "out"
-            with mock.patch.multiple(pipeline, **patches):
+            with mock.patch.multiple(reports, **patches):
                 exit_code, log = quiet_run(inputs, output)
             files = {"report": (output / REPORT_FILE).is_file(),
                      "excel": (output / "first" / EXCEL_REPORT_FILE).is_file(),
@@ -391,7 +392,7 @@ class TestEntityReports(TraceableTestCase):
         Purpose: a run of several entities gives one report.html for the whole run, heavy with all
             the perils; each entity also gets a report of its own perils only (request of
             2026-12-23), to read or send without the others.
-        Source: multiline/pipeline.py (write_entity_reports), README section outputs.
+        Source: multiline/reporting/reports.py (write_entity_reports), README section outputs.
         Expected: run of 3 perils of 2 entities (AXA France: 2 perils, one with an input error;
             AXA Germany: 1 peril): report.html has the 3 perils; reports/AXA France.html has the 2
             French perils only, its title names the entity, it is marked as the report of one
@@ -414,9 +415,9 @@ class TestEntityReports(TraceableTestCase):
                              ["France_Aviation", "France_Marine", "Germany_Aviation"])
             marine = next(p for p in run_data["perils"] if p["name"] == "France_Marine")
             self.check_equal("peril in error: entity from parameters.xlsx", marine.get("entity"), "AXA France")
-            files = sorted(path.name for path in (output / pipeline.ENTITY_REPORTS_DIR).iterdir())
+            files = sorted(path.name for path in (output / ENTITY_REPORTS_DIR).iterdir())
             self.check_equal("one file per entity", files, ["AXA France.html", "AXA Germany.html"])
-            france = report_data(output / pipeline.ENTITY_REPORTS_DIR / "AXA France.html")
+            france = report_data(output / ENTITY_REPORTS_DIR / "AXA France.html")
             self.check_equal("AXA France: its perils only", sorted(p["name"] for p in france["perils"]),
                              ["France_Aviation", "France_Marine"])
             self.check_true("AXA France: title names the entity", france["title"].endswith("AXA France"))
@@ -424,7 +425,7 @@ class TestEntityReports(TraceableTestCase):
                              france.get("entity"), "AXA France")
             self.check_true("run report: not an entity report", "entity" not in run_data)
             self.check_equal("AXA France: run issues kept", france["run_issues"], run_data["run_issues"])
-            germany = report_data(output / pipeline.ENTITY_REPORTS_DIR / "AXA Germany.html")
+            germany = report_data(output / ENTITY_REPORTS_DIR / "AXA Germany.html")
             self.check_equal("AXA Germany: its peril only", [p["name"] for p in germany["perils"]],
                              ["Germany_Aviation"])
             self.check_true("log gives the folder", any("Reports by entity" in line for line in log))
@@ -434,4 +435,4 @@ class TestEntityReports(TraceableTestCase):
             write_run_settings(single, {"simulated_years": 10_000, "catfile_years": 1_000, "plots": "No"})
             quiet_run(single, Path(tmp) / "out_single")
             self.check_true("one entity: no reports folder",
-                            not (Path(tmp) / "out_single" / pipeline.ENTITY_REPORTS_DIR).exists())
+                            not (Path(tmp) / "out_single" / ENTITY_REPORTS_DIR).exists())

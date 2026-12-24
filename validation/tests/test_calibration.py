@@ -10,26 +10,17 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 
-from multiline.calibration import (
-    CLOSED_FORM,
-    FIT_FUNCTIONS,
-    NELDER_MEAD,
-    FitError,
-    _Table,
-    calibrate_lob,
-    calibrate_peril,
-    fit_law,
-    fit_negbin_gpd,
-    fitted_return_periods,
-)
-from multiline.distributions import Custom
-from multiline.frequency import NEGATIVE_BINOMIAL, POISSON, FrequencyModel, minimum_return_period, peril_frequency, thin
-from multiline.inputs import load_peril
-from multiline.issues import IssueLog
-from multiline.model import Scenario, SeverityLaw
-from multiline.oep import oep_loss, oep_return_period
-from multiline.optimize import nelder_mead
-from multiline.pipeline import run
+from multiline.common.issues import IssueLog
+from multiline.common.model import Scenario, SeverityLaw
+from multiline.frequency.laws import (FrequencyModel, NEGATIVE_BINOMIAL, POISSON, minimum_return_period,
+                                      peril_frequency, thin)
+from multiline.inputs.reading import load_peril
+from multiline.run.orchestration import run
+from multiline.severity.fitting import (CLOSED_FORM, FIT_FUNCTIONS, FitError, NELDER_MEAD, _Table, calibrate_lob,
+                                        calibrate_peril, fit_law, fit_negbin_gpd, fitted_return_periods)
+from multiline.severity.laws import Custom
+from multiline.severity.oep import oep_loss, oep_return_period
+from multiline.severity.optimizer import nelder_mead
 from tests.builders import BASE_CUSTOM, modified_lobs, write_peril
 from tests.evidence import TraceableTestCase
 
@@ -446,7 +437,7 @@ class TestRBugs(TraceableTestCase):
         """
         cases, fits = frozen_cases()
         starts = []
-        with mock.patch("multiline.calibration._optim", side_effect=lambda f, s: starts.append(len(s)) or [0.0] * len(s)):
+        with mock.patch("multiline.severity.fitting._optim", side_effect=lambda f, s: starts.append(len(s)) or [0.0] * len(s)):
             for case_id in fits.loc[fits["law"] == "Generalized Pareto", "id"]:
                 case = cases.loc[case_id]
                 frequency, scenario = case_inputs(case)

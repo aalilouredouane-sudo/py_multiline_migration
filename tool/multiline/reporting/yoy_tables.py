@@ -11,13 +11,10 @@ recomputed figure to the N figure (checked at run time, yoy.check_sum).
 
 import math
 
-from multiline.outputs import r_number, write_csv
-from multiline.simulation import TOTAL
-from multiline.yoy import INDICATORS, PUBLISHED, REPORTED_RETURN_PERIODS, STEPS
-
-YOY_DIR = "yoy"
-YOY_FILE = "yoy.csv"
-YOY_CHANGES_FILE = "yoy_changes.csv"
+from multiline.common.layout import YOY_CHANGES_FILE, YOY_DIR, YOY_FILE
+from multiline.reporting.tables import r_number, write_csv
+from multiline.simulation.losses import TOTAL
+from multiline.yoy.steps import INDICATORS, PUBLISHED, REPORTED_RETURN_PERIODS, STEPS
 
 INDICATOR_NAMES = {"mean": "mean annual loss", "aep_200": "AEP 200", "oep_200": "OEP 200", "stec": "STEC"}
 

@@ -60,7 +60,7 @@ if __name__ == "__main__":
     check_python_version()
     ensure_dependencies()
 
-    from multiline.pipeline import run
+    from multiline.run.orchestration import run
 
     exit_code = run(resolve_inputs_dir(sys.argv[1:]))
     sys.exit(exit_code)

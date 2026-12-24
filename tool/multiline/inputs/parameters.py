@@ -23,7 +23,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from multiline import __version__
-from multiline.referential import FREE_PARAMETERS, REFERENTIAL
+from multiline.common.referential import FREE_PARAMETERS, REFERENTIAL
 
 PARAMETERS_FILE = "parameters.xlsx"
 RUN_SHEET = "Run"

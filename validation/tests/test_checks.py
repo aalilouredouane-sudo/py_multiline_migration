@@ -5,10 +5,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from multiline.checks import check_run_inputs
-from multiline.inputs import find_peril_dirs, load_folder, load_peril, read_run_settings
-from multiline.issues import IssueLog
-from multiline.workbooks import PERILS_FIRST_ROW, build_parameters_workbook
+from multiline.common.issues import IssueLog
+from multiline.inputs.checks import check_run_inputs
+from multiline.inputs.parameters import PERILS_FIRST_ROW, build_parameters_workbook
+from multiline.inputs.reading import find_peril_dirs, load_folder, load_peril, read_run_settings
 from tests.builders import (
     BASE_CUSTOM, BASE_LOBS, BASE_PARAMETERS, default_correlation, modified_lobs, write_peril, write_run_settings,
 )
@@ -90,7 +90,7 @@ class ChecksTest(TraceableTestCase):
         """[CHK-003] Missing input files are reported
 
         Purpose: a missing file must give a clear message naming the file.
-        Source: R required files (1-datatreatment.R list.files_scenario); multiline/inputs.py.
+        Source: R required files (1-datatreatment.R list.files_scenario); multiline/inputs/reading.py.
         Expected: CHK-FILE-MISSING for a missing miss-factor file, for a scenario file without
             Distributions_LoB.csv, and when no severity file is given; CHK-PERIL-NOT-LISTED
             (naming the folder) for a peril folder neither listed in the Perils sheet of
@@ -123,7 +123,7 @@ class ChecksTest(TraceableTestCase):
         """[CHK-005] Invalid numbers are reported with their line and column
 
         Purpose: users must find the faulty cell immediately.
-        Source: multiline/inputs.py (_number).
+        Source: multiline/inputs/reading.py (_number).
         Expected: CHK-NUMBER at "line 3 (Liability), column loss_1" for a text in a loss cell,
             and the LoB still counted (no spurious CHK-LOB-SETS error).
         """
@@ -137,7 +137,7 @@ class ChecksTest(TraceableTestCase):
         """[CHK-006] Duplicated LoB names are reported
 
         Purpose: a LoB listed twice would make the inputs ambiguous.
-        Source: multiline/inputs.py (_rows_by_lob, correlation labels).
+        Source: multiline/inputs/reading.py (_rows_by_lob, correlation labels).
         Expected: CHK-DUPLICATE-LOB for a LoB repeated in the miss-factor file (with its line)
             and for a repeated correlation row label.
         """
@@ -363,8 +363,8 @@ class ChecksTest(TraceableTestCase):
         """[CHK-019] Invalid peril parameters are reported with the parameter name
 
         Purpose: wrong identification or frequency values must be caught before any calculation.
-        Source: parameter specifications (multiline/workbooks.py) and referential lists
-            (multiline/referential.py, from the R tool).
+        Source: parameter specifications (multiline/inputs/parameters.py) and referential lists
+            (multiline/common/referential.py, from the R tool).
         Expected: CHK-PARAM-VALUE for an unknown peril and a negative frequency; CHK-PARAM-
             MISSING for an empty peril; a CHK-FREQUENCY warning (Poisson used) when the
             variance is below the mean.
@@ -389,7 +389,7 @@ class ChecksTest(TraceableTestCase):
             (AXA Canada, Canada, CAD), which are used as their own codes in the catfile name
             (AXACanada, Canada, CAD); a value with no letter or digit is rejected (no code).
         """
-        from multiline.checks import catfile_name
+        from multiline.inputs.checks import catfile_name
 
         _, log = self.issues(parameters={"entity": "AXA XL", "currency": "EUR - Euro", "zone": "France"})
         self.check_equal("AXA XL, EUR, France: issues", [i.describe() for i in log.issues], [])
@@ -484,7 +484,7 @@ class ChecksTest(TraceableTestCase):
         Purpose: with one parameters.xlsx for the whole run, a typo in a folder name, a row
             filled twice or a forgotten folder must be reported, never silently ignored.
         Source: migration decision of 2026-12-21 (single parameters.xlsx, one Perils row per
-            peril folder); multiline/inputs.py (read_parameters, check_listed_folders).
+            peril folder); multiline/inputs/reading.py (read_parameters, check_listed_folders).
         Expected: run-level errors located by Excel row: CHK-PERIL-ROW for a row with values
             but no folder and for a folder listed twice; CHK-PERIL-FOLDER for a listed folder
             that does not exist and for a listed folder without Multiline_miss_factors.csv;
@@ -517,7 +517,7 @@ class ChecksTest(TraceableTestCase):
 
         Purpose: a corrupted workbook or a deleted sheet must give a clear message, not a
             Python traceback.
-        Source: migration requirement (controls that avoid useless crashes); multiline/inputs.py
+        Source: migration requirement (controls that avoid useless crashes); multiline/inputs/reading.py
             (read_parameters).
         Expected: CHK-FILE-FORMAT error naming parameters.xlsx and no run settings, for a
             text file saved as parameters.xlsx and for a workbook without its Perils sheet.

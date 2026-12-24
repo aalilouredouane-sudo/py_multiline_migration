@@ -33,10 +33,10 @@ import paths  # noqa: E402
 ROOT = paths.REPO_DIR
 import compare_end_to_end_with_r as e2e  # noqa: E402
 import compare_sample_with_r as sample  # noqa: E402
-from multiline.calibration import calibrate_peril  # noqa: E402
-from multiline.inputs import load_peril  # noqa: E402
-from multiline.issues import IssueLog  # noqa: E402
-from multiline.workbooks import read_parameters_workbook  # noqa: E402
+from multiline.common.issues import IssueLog  # noqa: E402
+from multiline.inputs.parameters import read_parameters_workbook  # noqa: E402
+from multiline.inputs.reading import load_peril  # noqa: E402
+from multiline.severity.fitting import calibrate_peril  # noqa: E402
 
 OUTPUT_ROOT = paths.OUTPUT_ROOT / "seed_check"
 

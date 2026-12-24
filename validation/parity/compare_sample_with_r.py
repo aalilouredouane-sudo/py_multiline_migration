@@ -58,16 +58,16 @@ REPO = paths.REPO_DIR
 import compare_end_to_end_with_r as e2e  # noqa: E402
 from run_r_reference import ENTRY_SCRIPTS, patch_script  # noqa: E402
 
-from multiline.csv_files import read_csv_table  # noqa: E402
-from multiline.calibration import calibrate_peril  # noqa: E402
-from multiline.frequency import peril_frequency, thin  # noqa: E402
-from multiline.issues import IssueLog  # noqa: E402
-from multiline.oep import oep_return_period  # noqa: E402
-from multiline.inputs import load_peril  # noqa: E402
-from multiline.pipeline import run as run_python_tool  # noqa: E402
-from multiline.referential import LEGACY_ALIASES  # noqa: E402
-from multiline.workbooks import (FOLDER_KEY, PARAMETERS_FILE, PERIL_PARAMETER_SPECS,  # noqa: E402
-                                 build_parameters_workbook, read_parameters_workbook)
+from multiline.common.issues import IssueLog  # noqa: E402
+from multiline.common.referential import LEGACY_ALIASES  # noqa: E402
+from multiline.frequency.laws import peril_frequency, thin  # noqa: E402
+from multiline.inputs.csv_format import read_csv_table  # noqa: E402
+from multiline.inputs.parameters import (FOLDER_KEY, PARAMETERS_FILE, PERIL_PARAMETER_SPECS,  # noqa: E402
+                                         build_parameters_workbook, read_parameters_workbook)
+from multiline.inputs.reading import load_peril  # noqa: E402
+from multiline.run.orchestration import run as run_python_tool  # noqa: E402
+from multiline.severity.fitting import calibrate_peril  # noqa: E402
+from multiline.severity.oep import oep_return_period  # noqa: E402
 
 OUTPUT_ROOT = paths.OUTPUT_ROOT / "sample_parity"
 LEGACY_TEMPLATE = paths.TEST_DATA_DIR / "user_choice_parameters_template.xlsx"
