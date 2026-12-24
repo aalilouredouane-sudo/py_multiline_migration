@@ -20,8 +20,9 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from multiline.common.issues import IssueLog
-from multiline.common.layout import BACKTESTS_DIR, CATFILE_DIR, SNAPSHOT_DIR, STEC_FILE
+from multiline.common.layout import CATFILES_DIR, SNAPSHOT_DIR, STEC_TABLE, table_path
 from multiline.common.model import Scenario
+from multiline.downsizing.catfile import CATFILE_KEY_COLUMNS
 from multiline.inputs.checks import catfile_name
 from multiline.inputs.csv_format import CsvFormatError, read_csv_table
 from multiline.inputs.reading import find_peril_dirs, load_perils, read_parameters, read_run_settings
@@ -31,7 +32,7 @@ MAPPING_COLUMNS = {"previous": ("lobpreviousyear", "previouslob", "lobn1"), "cur
 PREVIOUS_YEAR = "previous year"
 RUN_SHEET_CELL = "parameters.xlsx (sheet Run) - cell 'Previous year input folder'"
 OUTPUTS_CELL = "parameters.xlsx (sheet Run) - cell 'Previous year output folder'"
-CATFILE_HEADER = ("Model_ID", "Year", "EventID")
+CATFILE_HEADER = tuple(column.upper() for column in CATFILE_KEY_COLUMNS)   # compared in upper case
 CONVERT_HINT = ("convert the folder once to the current format: "
                 "python convert_r_inputs.py <previous year folder> <new folder> (in the tool folder)")
 
@@ -51,7 +52,8 @@ class PreviousYearPeril:
     simulated_years: int           # run settings of N-1 (Run sheet of its parameters.xlsx; step 0b)
     catfile_years: int
     published: Path = None         # catfile of the previous year run (published figures, step 0a)
-    published_report: Path = None  # stec.csv of the previous year run, to check the catfile against
+    published_name: str = None     # its path relative to the previous year output folder (shown in the outputs)
+    published_report: Path = None  # details/stec.csv of the previous year run, to check the catfile against
 
 
 @dataclass
@@ -112,21 +114,21 @@ def previous_outputs_folder(settings):
 
 
 def catfile_header(path):
-    """LoB columns of a ReMetrica catfile (header Model_ID, Year, EventID, LoBs...), None if the CSV
-    file is not a catfile."""
+    """LoB columns of a ReMetrica catfile (header Model_ID, YEAR, EVENTID, LoBs..., any case: R wrote Year
+    and EventID), None if the CSV file is not a catfile."""
     try:
         with open(path, encoding="utf-8-sig", errors="replace") as handle:
             line = handle.readline()
     except OSError:
         return None
     cells = [cell.strip().strip('"') for cell in line.strip().split(",")]
-    return tuple(cells[3:]) if tuple(cells[:3]) == CATFILE_HEADER and len(cells) > 3 else None
+    return tuple(cells[3:]) if tuple(cell.upper() for cell in cells[:3]) == CATFILE_HEADER and len(cells) > 3 else None
 
 
 def find_published(result, settings):
     """Catfile of each matched peril in the previous year output folder (PreviousYearPeril.published).
 
-    The catfile written by the tool (<peril>/catfile/<catfile name>) is taken first; otherwise the only
+    The catfile written by the tool (catfiles/<catfile name>) is taken first; otherwise the only
     catfile of the folder whose LoB columns are those of the previous year peril and whose name holds
     its entity and peril codes (e.g. a catfile written by another tool). Not found or ambiguous: a
     warning, the analysis starts at step 0b.
@@ -146,7 +148,7 @@ def find_published(result, settings):
     catfiles = None             # {path: LoB columns} of every catfile of the folder, read when first needed
     for name, matched in result.perils.items():
         previous = result.previous[matched.name][0]
-        expected = folder / matched.name / CATFILE_DIR / catfile_name(previous.parameters)
+        expected = folder / CATFILES_DIR / catfile_name(previous.parameters)
         lobs = set(previous.lobs)
         if expected.is_file() and set(catfile_header(expected) or ()) == lobs:
             found = [expected]
@@ -161,8 +163,9 @@ def find_published(result, settings):
         log = result.logs[name]
         if len(found) == 1:
             matched.published = found[0]
-            report = found[0].parent.parent / BACKTESTS_DIR / STEC_FILE
-            matched.published_report = report if report.is_file() else None
+            matched.published_name = found[0].relative_to(folder).as_posix()
+            report = table_path(folder, STEC_TABLE)
+            matched.published_report = report if found[0] == expected and report.is_file() else None
         elif not found:
             log.warning("YOY-PUBLISHED", f"no catfile of the previous year peril {matched.name} in {folder}: the "
                         "published figures (step 0a) are not shown", OUTPUTS_CELL,

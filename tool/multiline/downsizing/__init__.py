@@ -8,7 +8,7 @@ create_STEC_AEP_OEP_per_lob (3-random_loss_generatorfunctions.R):
      the k-th smallest and ending with the largest;
   2. the kept years are renumbered 1 to catfile years in their simulated order;
   3. the catfile holds the events of the kept years with a loss on at least one LoB,
-     numbered from the first event ID of the peril; columns: Model_ID, Year, EventID,
+     numbered from the first event ID of the peril; columns: Model_ID, YEAR, EVENTID,
      then the LoBs in the order of the correlation matrix file;
   4. backtests: total AEP before / after downsizing at R's return periods (R "Catfile
      downsizing step - AEP check"), and the STEC of the catfile: AEP at RP 200 minus the

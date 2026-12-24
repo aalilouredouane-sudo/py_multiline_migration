@@ -19,9 +19,11 @@ import numpy as np
 from multiline import __version__
 from multiline.common.model import SIMULATION_SEED
 from multiline.downsizing.backtest import CATFILE_RETURN_PERIODS
-from multiline.frequency.laws import minimum_return_period
+from multiline.frequency.laws import minimum_return_period, peril_frequency, thin
 from multiline.inputs.checks import catfile_name, peril_status
+from multiline.reporting.tables import chart_return_periods
 from multiline.reporting.yoy_tables import yoy_report
+from multiline.yoy.steps import REPORTED_RETURN_PERIODS
 from multiline.severity.laws import Custom
 from multiline.severity.oep import oep_loss
 from multiline.simulation.losses import CURVE_RETURN_PERIODS, TOTAL
@@ -30,7 +32,6 @@ from multiline.simulation.losses import CURVE_RETURN_PERIODS, TOTAL
 SUMMARY_RETURN_PERIODS = [2, 3, 5, 7, 10, 11, 13, 14, 17, 20, 25, 33, 50, 100, 111, 125, 143, 167, 200, 250, 333, 500,
                           1000, 2000]
 KEY_RETURN_PERIOD = 200
-CHART_POINTS = 200               # return periods drawn on the AEP / OEP charts (log scale)
 CALIBRATION_POINTS = 160         # return periods drawn on the calibration charts
 CALIBRATION_MAX_RP = 2000        # as R trace.fitted.models
 LIMITATIONS_FILE = Path(__file__).resolve().parents[2] / "docs" / "limitations.md"
@@ -51,12 +52,6 @@ def _numbers(values):
 def _index(return_periods, wanted):
     position = {float(rp): i for i, rp in enumerate(return_periods)}
     return [position[float(rp)] for rp in wanted]
-
-
-def chart_return_periods():
-    """About CHART_POINTS integer return periods from 1 to 1,000 (log spaced) and 2,000."""
-    grid = np.unique(np.round(np.geomspace(1, 1000, CHART_POINTS)).astype(int))
-    return [int(rp) for rp in grid] + [2000]
 
 
 def _path(value):
@@ -118,18 +113,24 @@ def _lob_report(lob_inputs, lob_calibration, full_oep, full_columns):
     start = max(1.0, report["minimum_return_period"] or 1.0) * 1.0001
     return_periods = np.geomspace(start, CALIBRATION_MAX_RP, CALIBRATION_POINTS)
     frequency, pml = lob_calibration.frequency, lob_inputs.pml
-    laws = {}
     if lob_calibration.fits:
-        for law, fit in lob_calibration.fits.items():
-            if fit.ok:
-                laws[law.value] = _numbers(oep_loss(frequency, fit.severity, return_periods, pml))
-    elif severity is not None:
-        laws[lob_calibration.chosen_law.value] = _numbers(oep_loss(frequency, severity, return_periods, pml))
+        severities = {law.value: fit.severity for law, fit in lob_calibration.fits.items() if fit.ok}
+    else:
+        severities = {lob_calibration.chosen_law.value: severity} if severity is not None else {}
+    laws = {law: _numbers(oep_loss(frequency, law_severity, return_periods, pml))
+            for law, law_severity in severities.items()}
     simulated_rps = [rp for rp in chart_return_periods() if rp >= start]
     column = full_columns.index(lob_inputs.name)
     simulated = full_oep[_index(CURVE_RETURN_PERIODS, simulated_rps), column]
     report["chart"] = {"return_periods": _numbers(return_periods), "laws": laws,
                        "simulated_return_periods": simulated_rps, "simulated": _numbers(simulated)}
+    # values of the chart at the return periods of the reports, exact (not read on the grid of the chart)
+    at = [rp for rp in REPORTED_RETURN_PERIODS if rp >= start]
+    report["chart_values"] = {
+        "return_periods": at,
+        "laws": {law: _numbers(oep_loss(frequency, law_severity, np.asarray(at, dtype=float), pml))
+                 for law, law_severity in severities.items()},
+        "simulated": _numbers(full_oep[_index(CURVE_RETURN_PERIODS, at), column])}
     return report
 
 
@@ -142,8 +143,11 @@ def build_peril_report(name, peril, log, calibration=None, details=None, simulat
         return report
     report["inputs"] = _inputs(peril)
     report["lob_order"] = peril.catfile_lob_names
+    frequency = peril_frequency(peril.parameters.frequency_mean, peril.parameters.frequency_variance)
     report["lob_inputs"] = [{"name": lob.name, "law": lob.severity_law.value, "custom": lob.is_custom,
-                             "miss_factor": lob.miss_factor, "threshold": _number(lob.threshold),
+                             "miss_factor": lob.miss_factor,
+                             "frequency": _number(thin(frequency, lob.miss_factor).mean),
+                             "threshold": _number(lob.threshold),
                              "pml": _number(lob.pml),
                              "rp1": None if lob.is_custom else lob.scenario.return_period_1,
                              "loss1": None if lob.is_custom else lob.scenario.loss_1,
@@ -246,10 +250,11 @@ def build_run_report(settings, inputs_dir, output_dir, run_log, peril_reports, s
         "inputs_dir": str(inputs_dir),
         "output_dir": str(output_dir),
         "settings": {"simulated_years": settings.simulated_years, "catfile_years": settings.catfile_years,
-                     "seed": SIMULATION_SEED, "plots": settings.plots,
+                     "seed": SIMULATION_SEED,
                      "full_size_catfile": settings.full_size_catfile, "source": settings.source,
                      "previous_year_inputs": _path(settings.previous_year_inputs),
                      "previous_year_outputs": _path(settings.previous_year_outputs)},
+        "report_return_periods": list(REPORTED_RETURN_PERIODS),
         "run_issues": [describe_issue(issue) for issue in issues],
         "perils": peril_reports,
         "limitations": read_limitations(),

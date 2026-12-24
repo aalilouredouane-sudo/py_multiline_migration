@@ -23,7 +23,7 @@ echo.
 if "%EXIT_CODE%"=="0" (
     echo Run finished.
 ) else (
-    echo Run finished with errors ^(exit code %EXIT_CODE%^): see the messages above and run.log in the output folder.
+    echo Run finished with errors ^(exit code %EXIT_CODE%^): see the messages above and logs\run.log in the output folder.
 )
 pause
 exit /b %EXIT_CODE%

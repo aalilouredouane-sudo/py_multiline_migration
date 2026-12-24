@@ -1,7 +1,7 @@
-"""Reports of the run: result_report.xlsx of every downsized peril, report.html of the run and,
-for a run of several entities, reports/<entity>.html."""
+"""Reports of the run: details/<peril>/result_report.xlsx of every downsized peril, report.html of the
+run and, for a run of several entities, reports/<entity>.html."""
 
-from multiline.common.layout import ENTITY_REPORTS_DIR, EXCEL_REPORT_FILE, REPORT_FILE
+from multiline.common.layout import ENTITY_REPORTS_DIR, EXCEL_REPORT_FILE, REPORT_FILE, peril_details_dir
 from multiline.inputs.reading import folder_key, safe_folder_name
 from multiline.reporting.content import build_peril_report, build_run_report, peril_yoy_report
 from multiline.reporting.excel import write_excel_report
@@ -28,7 +28,7 @@ def write_reports(output_dir, settings, inputs_dir, run_log, perils, calibration
         reports.append(report)
         if "key" in report:
             try:
-                write_excel_report(output_dir / name / EXCEL_REPORT_FILE, report)
+                write_excel_report(peril_details_dir(output_dir, name) / EXCEL_REPORT_FILE, report)
             except Exception as error:  # noqa: BLE001
                 logger.error(f"{name}: {EXCEL_REPORT_FILE} could not be written: {error!r}")
     try:

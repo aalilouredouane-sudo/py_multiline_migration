@@ -55,9 +55,6 @@ def _peril_values(legacy):
 
 def _run_values(legacy):
     values = {spec.key: legacy.get(spec.legacy_name) for spec in RUN_SETTING_SPECS if spec.legacy_name}
-    graphs = values.get("plots")
-    if isinstance(graphs, str):
-        values["plots"] = "Yes" if graphs.strip().lower() == "yes" else "No"
     return {key: value for key, value in values.items() if value is not None}
 
 

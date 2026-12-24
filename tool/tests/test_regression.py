@@ -4,7 +4,8 @@ The inputs (tests/data/previous and tests/data/current: 4 perils of 4 entities, 
 LoBs, every kind of year-on-year change, a renamed LoB) are run as an entity runs them: the previous
 year, then N with the previous year inputs and outputs (year-on-year analysis, published figures
 read in the previous year catfiles). Each output CSV file is summarised by a fingerprint (per numeric
-column: count, sum, min and max; per text column: a hash of its values) and compared with
+column: count, sum, min and max; per text column: a hash of its values; the tables of details/ peril by
+peril) and compared with
 tests/data/expected_fingerprints.csv; numbers within a relative 1e-9 (other processors or libraries
 may change the last digits), text exactly. The issue codes of each peril are compared too.
 
@@ -70,10 +71,22 @@ def _normalise(text, work):
 
 
 def fingerprint_rows(path, relative, work):
-    """Fingerprint rows (file, column, statistic, value) of one output CSV file."""
+    """Fingerprint rows (file, column, statistic, value) of one output CSV file; a table of details/
+    (columns entity and peril first) gets one fingerprint per peril, file named <file>#<peril>."""
     with open(path, newline="", encoding="utf-8") as handle:
         rows = list(csv.reader(handle))
     header, body = rows[0], rows[1:]
+    if header[:2] == ["entity", "peril"]:
+        perils = {}
+        for row in body:
+            perils.setdefault(row[1], []).append(row)
+        return [out for peril, peril_body in perils.items()
+                for out in body_fingerprint(header, peril_body, f"{relative}#{peril}", work)]
+    return body_fingerprint(header, body, relative, work)
+
+
+def body_fingerprint(header, body, relative, work):
+    """Fingerprint rows of the rows body of a CSV file (header: its column names)."""
     columns = ISSUE_COLUMNS if relative.endswith("input_checks.csv") else header
     out = [(relative, "", "rows", len(body))]
     for name in columns:

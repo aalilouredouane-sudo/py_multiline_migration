@@ -24,7 +24,6 @@ REQUIRED_PACKAGES = {
     "scipy": "scipy",
     "pandas": "pandas",
     "openpyxl": "openpyxl",
-    "matplotlib": "matplotlib",
 }
 
 

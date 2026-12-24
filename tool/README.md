@@ -55,7 +55,7 @@ tool/
     │   ├── catfile.py       #   kept years, ReMetrica catfile
     │   └── backtest.py      #   downsizing backtest, STEC
     ├── reporting/           # step 6: outputs and reports
-    │   ├── tables.py        #   output files of each peril
+    │   ├── tables.py        #   catfiles and tables of details/
     │   ├── summary.py       #   summary.xlsx
     │   ├── content.py       #   content of the reports (one plain dictionary per peril)
     │   ├── html.py          #   report.html (self-contained, interactive charts)
@@ -128,17 +128,21 @@ inputs/
 
 ### Parameter workbook `parameters.xlsx`
 
-One workbook for the whole run. Yellow cells are to fill, grey cells are calculated;
-drop-down lists give the allowed values and a live check (✔ / ✖) is shown per setting
-(sheet Run) and per peril row (sheet Perils, first problem of the row), with a global
-status at the top of each sheet. The simulation seed is fixed in the code (identical inputs
+One workbook for the whole run. The sheet Read me explains how to fill it and the peril
+folders (files and their columns), the colours and the checks; it is not read by the tool.
+Yellow cells are to fill, grey cells are calculated, an example of each value is shown in grey
+(sheet Run: column Example; sheet Perils: below each header, whose name gives the unit);
+drop-down lists give the allowed values and a live check is shown per setting (sheet Run) and
+per peril row (sheet Perils, first problem of the row), ✔ in green and ✖ in red, with a global
+status at the top of each sheet. The tool finds the values by their key (hidden column A of
+Run, hidden row 5 of Perils): a workbook filled with an earlier template stays readable. The simulation seed is fixed in the code (identical inputs
 always give identical results) and is not a setting.
 
 | Sheet | Section / column | Parameters |
 |---|---|---|
 | Run | Run | run name, output folder (default: `outputs/` next to the inputs) |
 | | Simulation | simulated years (1,000,000), catfile years (50,000; must divide the simulated years) |
-| | Outputs | plots, full-size catfile (output CSV files: always `,` separator and `.` decimal) |
+| | Outputs | full-size catfile (output CSV files: always `,` separator and `.` decimal) |
 | | Year-on-year | previous year input folder (empty: no year-on-year analysis); previous year output folder (published figures; empty: found when the input folder is an `inputs_snapshot`) |
 | Perils | Peril folder | folder of the peril CSV files, relative to the input folder |
 | | Identification | entity, peril, zone, currency, amount unit, target year |
@@ -189,9 +193,8 @@ run; they are listed in `input_checks.csv` (previous year perils as `previous ye
 | `YOY-MAPPING` (error) | `LoB_mapping_previous_year.csv`: columns, unknown LoB, LoB mapped twice or onto a kept LoB (split / merge) |
 | `YOY-RENAME` (warning) | a peril has both LoBs of the previous year absent from N and LoBs of N absent from the previous year: if it is a rename, declare it in `LoB_mapping_previous_year.csv` |
 | `YOY-CURRENCY` (error) | different currency in the two years: no year-on-year analysis for the peril |
-| `YOY-PUBLISHED` (warning) | published figures of the previous year (step 0a): no output folder, catfile not found or several, catfile unreadable, report (`stec.csv`) different from the catfile (the catfile is used) |
+| `YOY-PUBLISHED` (warning) | published figures of the previous year (step 0a): no output folder, catfile not found or several, catfile unreadable, report (`details/stec.csv`) different from the catfile (the catfile is used) |
 | `YOY-DEFERRED`, `YOY-CHECK` (warnings), `YOY-STEPS` (error) | a switch deferred to the next step (invalid mix of the two years); step 8 different from the N run (internal check); steps of a peril not done |
-| `YOY-WRITE` (error) | the year-on-year tables of a peril could not be written |
 | `YOY-TARGET-YEAR` (warning) | previous year target year not before N (the target year only names the files: a wrong folder?) |
 
 The run ends with the list of the year-on-year errors and their reasons.
@@ -218,26 +221,45 @@ period, the simulated loss, the scenario and the 95 % Monte Carlo band:
      to it) or drop an input folder on it; the window stays open at the end.
 4. Read the summary printed at the end, then open `report.html` in the output folder.
    Exit code: 0 success, 1 errors in the inputs or the outputs (reported in the log and
-   `input_checks.csv`), 2 unexpected error (send `run.log` to the model owner).
+   `logs/input_checks.csv`), 2 unexpected error (send `logs/run.log` to the model owner).
    Details are in the output folder:
+
+```
+<run name>_<date>_<time>/
+├── report.html                  report of the run: open it first
+├── reports/<entity>.html        runs of several entities: one report per entity
+├── summary.xlsx                 one row per peril, STEC of every LoB, every issue (+ YoY)
+├── catfiles/                    every ReMetrica catfile of the run, ready to load
+├── details/                     technical tables (one file per kind, every peril) and one folder per peril
+├── logs/                        run.log, input_checks.csv
+└── inputs_snapshot/             copy of the inputs used
+```
 
 | Output | Content |
 |---|---|
 | `report.html` | report of the run, opens offline in any browser: overview with one card per peril (status, STEC, AEP / OEP 200, small AEP curve; grouped by entity when the run holds several entities), then per peril the key figures and four tabs: Results (AEP / OEP charts of the catfile and the full simulation), Calibration of every LoB, Backtests (targets against the 95 % band), Inputs and, with a previous year, Year-on-year (waterfall N-1 → N of any column and figure, figures of every step, what changed); checks, model limitations and run settings |
 | `reports/<entity>.html` | when the run holds several entities: the same report restricted to the perils of one entity (with the run issues), one file per entity, to read or send without the others |
-| `run.log` | full log of the run |
 | `summary.xlsx` | one row per peril (status, frequency, events, catfile, STEC), STEC of every LoB, every error and warning; with a previous year, sheet YoY (one row per peril: N-1 published STEC, method effect, effect of each step, N STEC) |
-| `input_checks.csv` | every error and warning (peril, code, file, location, message, hint) |
+| `catfiles/` | the ReMetrica catfile of every peril, `<year>_<entity>_<peril>_XX_<currency>_<zone>.csv` (same format as the R tool) |
+| `details/<peril>/result_report.xlsx` | short result report of the peril (replaces the R Result Report): key figures in millions, results by column, return periods with chart, inputs, calibration, backtests, checks; chart data in sheet Data; with a previous year, sheet YoY (waterfall from N-1 to N of the line of business (or Total) and figure chosen in two drop-down lists; STEC, mean annual loss, AEP 200 or OEP 200; figures of every step, STEC of every LoB by step, what changed) and sheet YoY data (its source); the waterfall is made of formulas that Excel computes on opening |
+| `details/<peril>/` (optional) | full-size catfile (every simulated year), if asked in the Run sheet |
+| `details/calibration_frequency.csv` | frequency law of each peril: distribution, mean, variance, Negative Binomial r and p |
+| `details/calibration_severity.csv` | law of each LoB and its ReMetrica parameters (up to 3 name / value pairs; a custom LoB points to its table) |
+| `details/calibration_fits.csv` | every law tried for each LoB: used or not (the law of Distributions_LoB.csv), status, method, fitting error, rank, message |
+| `details/calibration_custom_tables.csv` | percentile tables of the custom LoBs |
+| `details/backtest_scenarios.csv` | simulated against scenario losses, with the 95 % Monte Carlo band |
+| `details/backtest_correlations.csv` | simulated against input correlation of each pair of LoBs |
+| `details/backtest_downsizing.csv` | full simulation against catfile, statistic by statistic (mean, standard deviation, AEP / OEP at each return period) |
+| `details/curves.csv` | AEP and OEP of the full simulation and of the catfile for the total and each LoB, at the return periods of the charts: about 130 from 1 to 2,000 (log spaced, RP 5, 10, 20, 50, 100, 200, 500, 1,000 and 2,000 included) |
+| `details/stec.csv` | mean, AEP 200 and STEC of the total and each LoB, catfile and full simulation |
+| `details/yoy.csv`, `details/yoy_changes.csv` | with a previous year: one row per step and column (mean, AEP 200, OEP 200, STEC and their effects; total AEP at RP 5 to 2,000, diversification benefit, time), and what changed at each step, LoB by LoB, N-1 and N values, deferrals |
+| `logs/run.log` | full log of the run |
+| `logs/input_checks.csv` | every error and warning (peril, code, file, location, message, hint) |
 | `inputs_snapshot/` | copy of the inputs used |
-| `<peril>/result_report.xlsx` | short result report of the peril (replaces the R Result Report): key figures in millions, results by column, return periods with chart, inputs, calibration, backtests, checks; chart data in sheet Data; with a previous year, sheet YoY (waterfall of the total STEC from N-1 to N, figures of every step, STEC of every LoB by step, what changed) |
-| `<peril>/catfile/` | ReMetrica catfile `<year>_<entity>_<peril>_XX_<currency>_<zone>.csv` (same format as the R tool); full-size catfile if asked in the Run sheet |
-| `<peril>/calibration/` | `frequency.csv`, `Severity_<LoB>.csv` (ReMetrica parameters; a custom LoB also has `Severity_<LoB>_table.csv`), `fitting_errors.csv` |
-| `<peril>/backtests/` | `scenarios.csv` (simulated vs scenario losses), `correlations.csv`, `aep_oep_full_size.csv`, `aep_oep_catfile.csv`, `downsizing.csv` (full simulation vs catfile), `stec.csv` |
-| `<peril>/yoy/` | with a previous year: `yoy.csv` (one row per step and column: mean, AEP 200, OEP 200, STEC and their effects; total AEP at RP 10 to 500, diversification benefit, time) and `yoy_changes.csv` (what changed at each step, LoB by LoB, N-1 and N values, deferrals) |
-| `<peril>/plots/` | AEP and OEP of the full simulation and of the catfile, total and each LoB (if asked in the Run sheet) |
 
-`<peril>` is the path of the peril folder in the input folder. Every CSV file uses `,` as
-separator and `.` as decimal mark.
+`<peril>` is the path of the peril folder in the input folder (e.g. `AXA France/Marine`). Every
+table of `details/` starts with the columns `entity` and `peril`: filter them in Excel to see one
+peril. Every CSV file uses `,` as separator and `.` as decimal mark.
 
 ### Non-regression test
 
@@ -398,7 +420,9 @@ in their order, as R. Identical to R bit for bit on R's own simulations
 `tables.py`, `summary.py`: Writes the files of each peril (see the output table above) and `summary.xlsx`. The
 ReMetrica catfile is written as R's `write.csv` wrote it (quoted header and model ID,
 numbers with 15 significant digits in R's notation): same text as R for the same values.
-A custom LoB gets its own table file, referenced by a relative name (BUG-008).
+The worker of each peril writes its catfile (and its optional full-size catfile) and
+returns the rows of its tables; the tables of `details/` are written once for the whole run, the
+perils in their order (`write_run_tables`). The custom tables are in their own table (BUG-008).
 `compute_figures` gathers the AEP / OEP curves, STEC and downsizing backtest of a peril
 once (`PerilFigures`), for the output files and the reports.
 
@@ -414,8 +438,8 @@ its values; amounts of the HTML tables in millions, full amounts in `result_repo
 short Excel report of each peril (layout of the AXA nuclear model report, native chart).
 The reports show the figures of the output files; they compute nothing new.
 
-`yoy_tables.py`: Year-on-year analysis (docs/yoy.md section 6): writes `<peril>/yoy/yoy.csv` and
-`yoy_changes.csv` in the worker of the peril, right after its steps, and builds the content of
+`yoy_tables.py`: Year-on-year analysis (docs/yoy.md section 6): gives the rows of `details/yoy.csv`
+and `details/yoy_changes.csv` in the worker of the peril, right after its steps, and builds the content of
 the YoY sheet of `result_report.xlsx`, of the Year-on-year tab of `report.html` and of the YoY
 sheet of `summary.xlsx`: the waterfall from the published N-1 figure (or the recomputed one when
 the previous year outputs are not found) through the method effect and the steps to N, and the
@@ -432,7 +456,7 @@ problems go to their own logs, never to the N perils (tests YOY-001 to YOY-008).
 
 `steps.py`: Year-on-year analysis (docs/yoy.md): the step engine. Step 0a gives the
 figures published last year, read in the catfile of the previous year run: in its output folder
-(`<peril>/catfile/`, checked against its `backtests/stec.csv`, the catfile prevailing with a
+(`catfiles/`, checked against its `details/stec.csv`, the catfile prevailing with a
 warning) or, written by another tool, the only catfile with the LoB columns of the peril and its
 entity and peril codes in its name. From the previous year inputs,
 each step switches one group of inputs to N (0b N-1 recomputed, 0c run settings, 1 deleted
@@ -444,7 +468,7 @@ below the N-1 loss at RP2) is deferred to the next step and reported (`YOY-DEFER
 without change is not computed (effect exactly 0); a LoB is calibrated once per distinct input;
 a step that changes some LoBs copies the simulated losses of the others; step 9 is the N run.
 Each step is measured on its catfile: mean, AEP 200, OEP 200 and STEC of the total and of each
-LoB, total AEP at RP 10 to 500, diversification benefit. Run in the worker of the peril after
+LoB, total AEP at RP 5, 10, 20, 50, 100, 200, 500, 1,000 and 2,000, diversification benefit. Run in the worker of the peril after
 its N outputs: the N outputs are the same with or without year-on-year analysis (YOY-025).
 The step table is written in `run.log`.
 

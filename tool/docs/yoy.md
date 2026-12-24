@@ -79,12 +79,12 @@ A custom LoB that stays custom takes its new table at step 6.
   when available, the catfile prevailing and a gap giving a warning. The R Result Report is not
   read. Location: cell "Previous year output folder" of the Run sheet; empty, the run folder when the
   previous year input folder is the `inputs_snapshot` of a run. Implemented in phase Y3: the catfile
-  `<peril>/catfile/<catfile name>` of the previous year peril is taken first; otherwise the only
-  catfile of the folder (header Model_ID, Year, EventID, LoBs) whose LoB columns are those of the
+  `catfiles/<catfile name>` of the previous year peril is taken first; otherwise the only
+  catfile of the folder (header Model_ID, YEAR, EVENTID, LoBs, any case) whose LoB columns are those of the
   previous year peril and whose name holds its entity and peril codes, e.g. a catfile of the R tool
   (its name has the legal entity in more): nothing specific to R in the code. The amounts are
   converted to the unit of N and the renamed LoBs take their N names, as the inputs. The
-  `backtests/stec.csv` next to the catfile (mean, AEP 200, STEC) is compared with the figures of
+  rows of the peril in `details/stec.csv` of the same run (mean, AEP 200, STEC) are compared with the figures of
   the catfile (relative 1e-9). Not found, several, unreadable or different: warning YOY-PUBLISHED;
   without 0a the analysis starts at 0b.
 * **Matching of the perils**: by entity and peril (codes), e.g. "AXA France / Marine" of N with
@@ -207,13 +207,15 @@ A custom LoB that stays custom takes its new table at step 6.
 For each step, the total and each LoB: mean annual loss, AEP 200, OEP 200, STEC (AEP 200 −
 mean); in addition (decision of 2026-12-22): the description of what changed at the step
 ("Frequency: mean 0.21 → 0.25", "Scenarios: 3 LoBs changed (Hull, Cargo, PI)"), the
-diversification benefit (sum of the LoB STECs − total STEC) and the total AEP at RP 10, 50, 100,
-200 and 500.
+diversification benefit (sum of the LoB STECs − total STEC) and the total AEP at RP 5, 10, 20, 50,
+100, 200, 500, 1,000 and 2,000 (return periods of the reports, decision of 2026-12-24).
 
 Outputs:
-* `<peril>/yoy/yoy.csv`: one row per step and column (total, LoBs), figures and effects;
-* `<peril>/yoy/yoy_changes.csv`: what changed at each step, LoB by LoB, N-1 and N values;
-* `result_report.xlsx`: sheet YoY with the waterfall N-1 → N (style of the nuclear report);
+* `details/yoy.csv`: one row per peril, step and column (total, LoBs), figures and effects;
+* `details/yoy_changes.csv`: what changed at each step, LoB by LoB, N-1 and N values (the published
+  catfile by its path in the previous year output folder: no path of the computer in the outputs);
+* `result_report.xlsx`: sheet YoY with the waterfall N-1 → N of the line of business (or Total) and the
+  figure chosen in two drop-down lists (formulas computed by Excel on opening; source: sheet YoY data);
 * `report.html`: YoY tab per peril (waterfall, table of the steps, what changed);
 * `summary.xlsx`: sheet YoY (one row per peril: N-1 published, method, each step, N published).
 
@@ -228,8 +230,8 @@ Implemented in phase Y4 (`multiline/reporting/yoy_tables.py`):
   step counts from 0;
 * the CSV files keep full precision (values of what changed in R's notation); the reports show
   amounts with separators;
-* the tables are written in the worker of the peril, after its steps (`YOY-WRITE` if they cannot
-  be); the reports and the summary are written at the end of the run;
+* the rows are built in the worker of the peril, after its steps; the tables, the reports and the
+  summary are written at the end of the run (`OUT-TABLES` if the tables cannot be);
 * a run without previous year folder writes none of these outputs; its other outputs are
   unchanged (YOY-024).
 

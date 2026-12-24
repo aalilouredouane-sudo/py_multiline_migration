@@ -35,8 +35,8 @@ function param(v) {   // law parameters: 7 significant digits, scientific notati
 function short(v) {
   if (v == null) return "-";
   const a = Math.abs(v);
-  if (a >= 1e9) return (v / 1e9).toPrecision(3) + " bn";
-  if (a >= 1e6) return (v / 1e6).toPrecision(3) + " M";
+  if (a >= 1e9) return nf1.format(v / 1e9) + " bn";
+  if (a >= 1e6) return nf1.format(v / 1e6) + " M";
   if (a >= 1e3) return (v / 1e3).toPrecision(3) + " k";
   return String(Math.round(v));
 }
@@ -79,7 +79,7 @@ function lineChart(opts) {
   const all = opts.series.flatMap(s => s.points.filter(p => p[1] != null && p[0] > 0));
   if (!all.length) { wrap.append(el("div", {class: "note", text: "No data."})); return wrap; }
   const xmin = Math.min(...all.map(p => p[0])), xmax = Math.max(...all.map(p => p[0]));
-  const ymaxRaw = Math.max(...all.map(p => p[1]), 0) || 1;
+  const ymaxRaw = Math.max(...all.map(p => p[1]), ...(opts.hlines || []).map(h => h.y || 0), 0) || 1;
   const step = niceStep(ymaxRaw / 5), ymax = Math.ceil(ymaxRaw * 1.04 / step) * step;
   const lx0 = Math.log10(xmin), lx1 = Math.log10(xmax);
   const X = x => M.l + (Math.log10(x) - lx0) / ((lx1 - lx0) || 1) * (W - M.l - M.r);
@@ -107,6 +107,14 @@ function lineChart(opts) {
     if (m < xmin || m > xmax) continue;
     svg.append(svgEl("line", {x1: X(m), x2: X(m), y1: M.t, y2: H - M.b, style: "stroke: var(--ink-3); stroke-dasharray: 3 4"}));
     const mt = svgEl("text", {x: X(m) + 5, y: M.t + 10, class: "mark"}); mt.textContent = "RP " + m; svg.append(mt);
+  }
+  // horizontal reference lines (e.g. the mean annual loss), labelled above the line at the right of the plot,
+  // away from the start of the curves
+  for (const h of opts.hlines || []) {
+    if (h.y == null) continue;
+    svg.append(svgEl("line", {x1: M.l, x2: W - M.r, y1: Y(h.y), y2: Y(h.y), style: "stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 6 4"}));
+    const ht = svgEl("text", {x: W - M.r - 4, y: Y(h.y) - 5, "text-anchor": "end", class: "mark"});
+    ht.textContent = h.label; svg.append(ht);
   }
   const ends = [];
   for (const s of opts.series) {
@@ -260,16 +268,23 @@ function tabs(list) {
   return wrap;
 }
 
-// backtests: one row per check, gap to the target in %, 95 % band, simulated value
+// backtests: one row per check, gap to the target in %, 95 % band, simulated value; the name of each
+// LoB on a line of its own above its checks (a long name never runs into the check labels)
 function bandChart(rows) {
-  const W = 900, rowH = 30, L = 250, Rm = 70, T = 26, B = 30;
-  const H = T + rows.length * rowH + B;
+  const W = 900, rowH = 30, headH = 24, L = 160, Rm = 70, T = 26, B = 30;
   const items = rows.map(b => ({b, lo: b.band_low / b.target - 1, hi: b.band_high / b.target - 1, g: b.simulated / b.target - 1,
                                  inside: b.target >= b.band_low && b.target <= b.band_high}));
+  let yNext = T;
+  items.forEach((it, n) => {
+    it.head = !n || it.b.lob !== items[n - 1].b.lob;
+    if (it.head) { it.headY = yNext; yNext += headH; }
+    it.y = yNext + rowH / 2; yNext += rowH;
+  });
+  const H = yNext + B;
   const ext = Math.max(0.01, ...items.flatMap(it => [Math.abs(it.lo), Math.abs(it.hi), Math.abs(it.g)]));
   const step = niceStep(ext / 2.5), lim = Math.ceil(ext * 1.05 / step) * step;
   const X = v => L + (v + lim) / (2 * lim) * (W - L - Rm);
-  const svg = svgEl("svg", {viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0,
+  const svg = svgEl("svg", {viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0, style: `max-width: ${W}px`,
                             "aria-label": "Simulated OEP against the targets, gap in percent. Values in the table below."});
   for (let v = -lim; v <= lim + 1e-12; v += step) {
     svg.append(svgEl("line", {x1: X(v), x2: X(v), y1: T - 6, y2: H - B, style: `stroke: var(--grid)`}));
@@ -281,14 +296,15 @@ function bandChart(rows) {
   const tt = svgEl("text", {x: X(0), y: T - 14, "text-anchor": "middle", class: "mark"}); tt.textContent = "target"; svg.append(tt);
   const xt = svgEl("text", {x: (L + W - Rm) / 2, y: H - 2, "text-anchor": "middle"});
   xt.textContent = "Gap to the target (simulated / target - 1)"; svg.append(xt);
-  let last = null;
   items.forEach((it, n) => {
-    const y = T + n * rowH + rowH / 2, b = it.b;
+    const y = it.y, b = it.b;
+    if (it.head) {
+      if (n) svg.append(svgEl("line", {x1: 0, x2: W, y1: it.headY, y2: it.headY, style: "stroke: var(--grid)"}));
+      const lab = svgEl("text", {x: 4, y: it.headY + headH - 6, class: "lbl"});
+      lab.textContent = b.lob; svg.append(lab);
+    }
     const g = svgEl("g", {class: "brow"});
     g.append(svgEl("rect", {class: "hit", x: 0, y: y - rowH / 2, width: W, height: rowH, rx: 6, style: "fill: transparent"}));
-    if (b.lob !== last && n) svg.append(svgEl("line", {x1: 0, x2: W, y1: y - rowH / 2, y2: y - rowH / 2, style: "stroke: var(--grid)"}));
-    const lab = svgEl("text", {x: 4, y: y + 4, class: "lbl"});
-    lab.textContent = b.lob !== last ? b.lob : ""; g.append(lab);
     const chk = svgEl("text", {x: L - 14, y: y + 4, "text-anchor": "end"});
     chk.textContent = b.check + " \u00b7 RP " + num(b.return_period, 0); g.append(chk);
     g.append(svgEl("rect", {x: X(it.lo), y: y - 5, width: Math.max(2, X(it.hi) - X(it.lo)), height: 10, rx: 5,
@@ -302,7 +318,6 @@ function bandChart(rows) {
       `${amount(b.simulated)} (${pct(b.gap)}), 95 % band ${amount(b.band_low)} - ${amount(b.band_high)}`;
     g.append(title);
     svg.append(g);
-    last = b.lob;
   });
   const wrap = el("div", {class: "chart"},
     el("div", {class: "legend"}, el("span", {}, el("span", {class: "dot", style: "background: var(--s1)"}), "simulated"),
@@ -373,29 +388,21 @@ function resultsBlock(p) {
   const cur = p.inputs.currency_code;
   const select = el("select", {"aria-label": "Column"}, p.columns.map(c => el("option", {value: c,
                     text: c === TOTAL ? "Total (all LoBs)" : c})));
-  const charts = el("div", {class: "charts"}), tab = el("div");
+  const charts = el("div", {class: "charts"});
   function draw() {
     const c = select.value, curves = p.curves[c], rps = p.chart_return_periods;
+    const stec = p.stec.find(s => s.column === c), mean = stec ? stec.catfile[0] : null;
     const first = rps.findIndex((_, i) => (curves.AEP_full[i] || 0) > 0 || (curves.AEP_catfile[i] || 0) > 0);
     const from = Math.max(0, first < 0 ? 0 : rps.findIndex(rp => rp >= rps[first] / 1.5));
     const pts = k => rps.slice(from).map((rp, i) => [rp, curves[k][from + i]]);
     charts.replaceChildren(...["AEP", "OEP"].map(curve => lineChart({
       title: curve + (c === TOTAL ? " - total" : " - " + c), yLabel: cur, endLabels: true, marks: [200],
+      hlines: [{y: mean, label: "mean annual loss " + short(mean)}],
       series: [{name: "catfile", color: CATFILE_COLOR, points: pts(curve + "_catfile")},
                {name: "full simulation", color: FULL_COLOR, points: pts(curve + "_full")}]})));
-    const s = p.summary[c];
-    const keep = p.summary_return_periods.map((rp, i) => [rp, i]).filter(([, i]) =>
-      [s.AEP_catfile, s.OEP_catfile, s.AEP_full, s.OEP_full].some(v => v[i]));
-    const hidden = p.summary_return_periods.length - keep.length;
-    tab.replaceChildren(el("h4", {text: `At the return periods of the R Result Report (millions ${cur})`}),
-      el("div", {class: "narrow"}, table(["Return period", "AEP catfile", "OEP catfile", "AEP full simulation", "OEP full simulation"],
-            keep.map(([rp, i]) => [rp, millions(s.AEP_catfile[i]), millions(s.OEP_catfile[i]),
-                                   millions(s.AEP_full[i]), millions(s.OEP_full[i])]), null,
-            row => row[0] === 200 ? "hl" : "")),
-      hidden ? el("div", {class: "note", text: `${hidden} return periods with no loss are not shown. Full amounts: result_report.xlsx.`}) : null);
   }
   select.addEventListener("change", draw);
-  block.append(el("div", {class: "filters"}, el("label", {text: "Column"}), select), charts, tab);
+  block.append(el("div", {class: "filters"}, el("label", {text: "Column"}), select), charts);
   draw();
   block.append(el("h4", {text: `STEC by column (millions ${cur})`}),
     el("div", {class: "narrow"}, table(["Column", "AEP 200", "Mean annual loss", "STEC", "STEC full simulation", "Gap"],
@@ -426,7 +433,7 @@ function calibrationBlock(p) {
     const params = lob.custom ? [["Table", lob.table.loss.length + " percentiles, from " + amount(lob.table.loss[0]) +
                                   " to " + amount(lob.table.loss[lob.table.loss.length - 1])]]
                               : Object.entries(lob.remetrica).filter(([k]) => k !== "distribution").map(([k, v]) => [k, param(v)]);
-    right.append(el("h4", {text: "ReMetrica parameters (" + (lob.remetrica.distribution || "Custom Distribution") + ")"}),
+    right.append(el("h4", {text: "Parameters (" + (lob.remetrica.distribution || "Custom Distribution") + ")"}),
                  table(["Parameter", "Value"], params));
     if (lob.fits.length) {
       right.append(el("h4", {text: "Fitted laws"}), table(["Law", "Fitting error", "Status"], lob.fits.map(f =>
@@ -436,12 +443,9 @@ function calibrationBlock(p) {
     }
     right.append(el("div", {class: "note", text: `Miss factor ${num(lob.miss_factor)} \u00b7 LoB frequency ${num(lob.frequency_mean, 5)} ` +
       `a year \u00b7 smallest feasible RP ${num(lob.minimum_return_period, 2)} years \u00b7 PML ${amount(lob.pml)}`}));
-    const at = [2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000];
-    const rows = at.filter(x => x >= rps[0]).map(x => {
-      const i = rps.findIndex(r => r >= x);
-      const j = lob.chart.simulated_return_periods.indexOf(x);
-      return [x, ...Object.values(lob.chart.laws).map(v => amount(v[i])), j < 0 ? "-" : amount(lob.chart.simulated[j])];
-    });
+    const v = lob.chart_values;
+    const rows = v.return_periods.map((x, i) => [x, ...Object.keys(lob.chart.laws).map(law => amount(v.laws[law][i])),
+                                                 amount(v.simulated[i])]);
     right.append(el("details", {}, el("summary", {text: "Chart values"}),
       table(["RP", ...Object.keys(lob.chart.laws), "simulated"], rows)));
     card.append(right);
@@ -472,12 +476,12 @@ function backtestBlock(p) {
   block.append(el("div", {class: "narrow"}, table(["", ...c.names], c.names.map((n, i) => [n, ...c.input[i].map((v, j) =>
     num(v, 2) + (c.simulated ? " (" + num(c.simulated[i][j], 3) + ")" : ""))]))));
   block.append(el("h4", {text: `Downsizing: full simulation against catfile, total (millions ${cur})`}));
-  const keep = ["RP 10", "RP 50", "RP 100", "RP 200", "RP 500", "RP 1000", "mean", "standard deviation"];
+  const keep = [...R.report_return_periods.map(rp => "RP " + rp), "mean", "standard deviation"];
   const rows = p.downsizing.filter(d => d.column === TOTAL && keep.includes(d.statistic));
   block.append(el("div", {class: "narrow"}, table(["Curve", "Statistic", "Full simulation", "Catfile", "Gap"],
     rows.map(d => [d.curve, d.statistic, millions(d.full), millions(d.catfile), d.full || d.catfile ? pct(d.gap) : "-"]),
     [false, false, true, true, true], row => row[1] === "RP 200" ? "hl" : "")));
-  block.append(el("div", {class: "note", text: "Every column and statistic: backtests/downsizing.csv of the peril."}));
+  block.append(el("div", {class: "note", text: "Every column and statistic: details/backtest_downsizing.csv."}));
   return block;
 }
 
@@ -486,9 +490,11 @@ function inputsBlock(p) {
   return el("div", {},
     el("div", {class: "tiles"}, tile("Frequency law", f.distribution, ""), tile("Mean", num(f.mean), "events a year"),
        tile("Variance", num(f.variance), ""), tile("LoBs", p.lob_inputs.length, "lines of business")),
-    table(["LoB", "Law", "Threshold", "RP1", "Loss RP1", "RP2", "Loss RP2", "PML", "Miss factor"],
+    table(["LoB", "Law", "Threshold", "RP1", "Loss RP1", "RP2", "Loss RP2", "PML", "Miss factor", "LoB frequency"],
       p.lob_inputs.map(l => [l.name, l.law, amount(l.threshold), num(l.rp1, 2), amount(l.loss1), num(l.rp2, 2),
-                             amount(l.loss2), amount(l.pml), num(l.miss_factor)]), [false, false, true, true, true, true, true, true, true]));
+                             amount(l.loss2), amount(l.pml), num(l.miss_factor), num(l.frequency, 5)]),
+      [false, false, true, true, true, true, true, true, true, true]),
+    el("div", {class: "note", text: "LoB frequency: events a year hitting the LoB, peril frequency mean x (1 - miss factor)."}));
 }
 
 // ---------------------------------------------------------------- year-on-year
@@ -513,12 +519,11 @@ function yoyBars(yoy, column, indicator) {
   bars.push({id: "N", name: "N", kind: "total", value: vn, start: 0, end: vn});
   return bars;
 }
-const nf2 = new Intl.NumberFormat("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 // signed effect in millions; 2 decimals below 0.05 million, so that a small effect does not read "0.0"
 function signed(v) {
   if (v == null) return "-";
   const m = Math.abs(v) / 1e6;
-  return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + (m > 0 && m < 0.05 ? nf2 : nf1).format(m);
+  return (v > 0 ? "+" : v < 0 ? "\u2212" : "") + nf1.format(m);
 }
 
 function waterfallChart(bars, title, unit, noisyColumn) {
@@ -529,7 +534,7 @@ function waterfallChart(bars, title, unit, noisyColumn) {
   const step = niceStep(((hi - lo) || Math.abs(hi) || 1) / 5);
   const ymin = Math.floor(lo / step) * step, ymax = Math.ceil(hi * 1.08 / step) * step || step;
   const Y = v => H - M.b - (v - ymin) / ((ymax - ymin) || 1) * (H - M.t - M.b);
-  const svg = svgEl("svg", {viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0,
+  const svg = svgEl("svg", {viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: 0, style: `max-width: ${W}px`,
                             "aria-label": title + ". Values in the table below."});
   for (let y = ymin; y <= ymax + 1e-9 * Math.abs(ymax || 1); y += step) {
     svg.append(svgEl("line", {x1: M.l, x2: W - M.r, y1: Y(y), y2: Y(y),
@@ -613,19 +618,22 @@ function yoyBlock(p) {
                chart, notice, tab);
   draw();
   block.append(el("h4", {text: `Total by step (${unit})`}),
-    table(["Step", "Name", "STEC", "Mean annual loss", "AEP 200", "OEP 200", "Diversification benefit",
-           ...first.total_aep.filter(([rp]) => rp !== 200).map(([rp]) => "AEP " + rp)],
+    el("div", {class: "narrow"}, table(["Step", "Name", "STEC", "Mean annual loss", "AEP 200", "OEP 200", "Diversification benefit"],
       y.steps.map(s => { const f = s.figures[TOTAL] || {};
         return [s.id, s.name, millions(f.stec), millions(f.mean), millions(f.aep_200), millions(f.oep_200),
-                millions(s.diversification), ...s.total_aep.filter(([rp]) => rp !== 200).map(([, a]) => millions(a))]; }),
-      [false, false, ...first.total_aep.map(() => true), true, true, true, true]));
+                millions(s.diversification)]; }),
+      [false, false, true, true, true, true, true])),
+    el("h4", {text: `Total AEP by step (${unit})`}),
+    table(["Step", "Name", ...first.total_aep.map(([rp]) => "RP " + rp)],
+      y.steps.map(s => [s.id, s.name, ...s.total_aep.map(([, a]) => millions(a))]),
+      [false, false, ...first.total_aep.map(() => true)], row => row[0] === "9" ? "hl" : ""));
   const changes = y.steps.flatMap(s => s.changes.map(c => [s.id + " " + s.name, c.lob || "(peril)", c.item,
-    c.previous || "-", c.current || "-", c.note]));
+    c.previous || "-", c.current || "-"]));
   block.append(el("h4", {text: "What changed"}),
-    changes.length ? table(["Step", "LoB", "Item", "N-1", "N", "Note"], changes, [false, false, false, false, false, false])
+    changes.length ? table(["Step", "LoB", "Item", "N-1", "N"], changes, [false, false, false, false, false])
                    : el("div", {class: "note", text: "No input changed: the previous year and N have the same inputs."}));
   block.append(el("h4", {text: "Reading the steps"}), el("ul", {}, y.notes.map(t => el("li", {text: t}))),
-    el("div", {class: "note", text: "Full figures of every step and column: yoy/yoy.csv; what changed: yoy/yoy_changes.csv; " +
+    el("div", {class: "note", text: "Full figures of every step and column: details/yoy.csv; what changed: details/yoy_changes.csv; " +
       "waterfall: sheet YoY of result_report.xlsx."}));
   return block;
 }
@@ -676,7 +684,7 @@ function settings() {
   card.append(el("div", {class: "narrow"}, table(["Setting", "Value"], [["Run name", R.run_name], ["Model version", R.version], ["Date", R.date],
     ["Input folder", R.inputs_dir], ["Output folder", R.output_dir], ["Settings read from", s.source],
     ["Simulated years", amount(s.simulated_years)], ["Catfile years", amount(s.catfile_years)],
-    ["Random seed (fixed)", s.seed], ["Plots", s.plots ? "yes" : "no"],
+    ["Random seed (fixed)", s.seed],
     ["Full-size catfile", s.full_size_catfile ? "yes" : "no"],
     ...(s.previous_year_inputs ? [["Previous year input folder", s.previous_year_inputs],
                                   ["Previous year output folder", s.previous_year_outputs || "next to its input folder"]] : [])],

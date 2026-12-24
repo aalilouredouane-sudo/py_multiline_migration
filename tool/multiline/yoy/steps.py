@@ -43,7 +43,7 @@ import pandas as pd
 
 from multiline.common.issues import IssueLog
 from multiline.downsizing.backtest import STEC_RETURN_PERIOD, r_order_statistic
-from multiline.downsizing.catfile import Catfile, build_catfile
+from multiline.downsizing.catfile import CATFILE_KEY_COLUMNS, EVENT_ID_COLUMN, YEAR_COLUMN, Catfile, build_catfile
 from multiline.frequency.laws import peril_frequency, thin
 from multiline.inputs.checks import infeasible_return_periods, scenario_value_problems
 from multiline.severity.fitting import LobCalibration, PerilCalibration, fit_law, fitted_return_periods, r_mean
@@ -86,7 +86,7 @@ STEPS = (
 )
 
 # Indicators of each step (docs/yoy.md section 6)
-REPORTED_RETURN_PERIODS = (10, 50, 100, 200, 500)       # total AEP
+REPORTED_RETURN_PERIODS = (5, 10, 20, 50, 100, 200, 500, 1000, 2000)   # total AEP; return periods of the reports
 INDICATORS = ("mean", "aep_200", "oep_200", "stec")     # figures of each column at each step
 DEFERRED_FROM = "deferred from an earlier step"
 SUM_TOLERANCE = 1e-9                                     # relative, sum of the effects = N - N-1 recomputed
@@ -360,13 +360,20 @@ def unchanged_lobs(a, b, calibration_a, calibration_b):
 
 def read_catfile(path, catfile_years, names=None, factor=1.0):
     """Catfile written by a run (ReMetrica format) as a Catfile; names: {column: LoB name} renames,
-    factor: amounts multiplied (unit of N). Raises YoyError when it cannot be used."""
+    factor: amounts multiplied (unit of N). The key columns are read whatever their case (R wrote Year
+    and EventID). Raises YoyError when it cannot be used."""
     try:
-        table = pd.read_csv(path, dtype={"Model_ID": str})
+        table = pd.read_csv(path, dtype=str, nrows=0)
+        keys = {column: key for column in table.columns for key in CATFILE_KEY_COLUMNS
+                if column.upper() == key.upper()}
+        table = pd.read_csv(path, dtype={column: str for column, key in keys.items() if key == "Model_ID"})
     except (OSError, ValueError) as error:
         raise YoyError(f"cannot read {path.name} ({error})") from error
-    lobs = [column for column in table.columns if column not in ("Model_ID", "Year", "EventID")]
-    years = table["Year"].to_numpy(dtype=np.int64)
+    table = table.rename(columns=keys)
+    if YEAR_COLUMN not in table or EVENT_ID_COLUMN not in table:
+        raise YoyError(f"{path.name}: no {YEAR_COLUMN} or {EVENT_ID_COLUMN} column")
+    lobs = [column for column in table.columns if column not in CATFILE_KEY_COLUMNS]
+    years = table[YEAR_COLUMN].to_numpy(dtype=np.int64)
     if len(years) and (years.min() < 1 or years.max() > catfile_years):
         raise YoyError(f"{path.name}: years from {years.min()} to {years.max()}, outside 1 to {catfile_years:,} "
                        "(catfile years of the previous year run)")
@@ -374,17 +381,22 @@ def read_catfile(path, catfile_years, names=None, factor=1.0):
     losses = table[lobs].to_numpy(dtype=float)[order] * factor
     names = names or {}
     return Catfile([names.get(lob, lob) for lob in lobs], catfile_years, np.arange(1, catfile_years + 1),
-                   years[order], table["EventID"].to_numpy(dtype=np.int64)[order], losses)
+                   years[order], table[EVENT_ID_COLUMN].to_numpy(dtype=np.int64)[order], losses)
 
 
-def check_report(figures, report, names, factor, log):
-    """Warning YOY-PUBLISHED when the stec.csv of the previous year run differs from the figures of its
-    catfile (the catfile is used)."""
+def check_report(figures, report, peril, names, factor, log):
+    """Warning YOY-PUBLISHED when the rows of the previous year peril in the stec.csv of the previous year
+    run differ from the figures of its catfile (the catfile is used)."""
     try:
-        table = pd.read_csv(report)
-    except (OSError, ValueError) as error:
+        table = pd.read_csv(report, dtype={"peril": str}, keep_default_na=False, na_values=[""])
+        table = table[table["peril"] == peril]
+    except (OSError, ValueError, KeyError) as error:
         log.warning("YOY-PUBLISHED", f"cannot read {report.name} of the previous year run ({error}): the catfile "
                     "is used without check")
+        return
+    if table.empty:
+        log.warning("YOY-PUBLISHED", f"no row of the peril {peril} in {report.name} of the previous year run: the "
+                    "catfile is used without check", str(report))
         return
     gaps = []
     for _, row in table.iterrows():
@@ -415,8 +427,8 @@ def published_step(previous, log):
         return None
     figures, total_aep, diversification = step_figures(catfile)
     if previous.published_report is not None:
-        check_report(figures, previous.published_report, names, previous.unit_factor, log)
-    change = Change("0a", "", "published figures", str(previous.published), None)
+        check_report(figures, previous.published_report, previous.name, names, previous.unit_factor, log)
+    change = Change("0a", "", "published figures", previous.published_name or previous.published.name, None)
     return StepResult(PUBLISHED, False, figures, total_aep, diversification, [change], None, catfile.years,
                       inputs=previous.peril)
 

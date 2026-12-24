@@ -4,7 +4,7 @@ What an entity copies to build the input folder of a run (see [../tool/README.md
 
 ```
 templates/
-├── parameters.xlsx          # run settings (sheet Run) and one row per peril folder (sheet Perils)
+├── parameters.xlsx          # how to fill (sheet Read me), run settings (sheet Run), one row per peril folder (sheet Perils)
 ├── peril_folder/            # the files of one peril folder, with 3 example LoBs
 │   ├── Distributions_LoB.csv                    # severity law of each scenario LoB
 │   ├── Multiline_loss_scenarios.csv             # threshold, two scenarios (RP, loss) and PML of each scenario LoB

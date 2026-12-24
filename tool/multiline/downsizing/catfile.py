@@ -7,6 +7,9 @@ import numpy as np
 from multiline.simulation.losses import TOTAL, sequential_sums
 
 MODEL_ID = "Local_MM_v.1"
+# Key columns of the catfile, before the LoBs (R wrote Year and EventID: catfiles are read whatever the case)
+YEAR_COLUMN, EVENT_ID_COLUMN = "YEAR", "EVENTID"
+CATFILE_KEY_COLUMNS = ("Model_ID", YEAR_COLUMN, EVENT_ID_COLUMN)
 
 
 class CatfileError(Exception):

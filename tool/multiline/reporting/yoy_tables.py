@@ -1,7 +1,7 @@
 """Year-on-year analysis: the outputs of the steps (docs/yoy.md section 6).
 
-* <peril>/yoy/yoy.csv: one row per step and column (total, LoBs): figures and effects;
-* <peril>/yoy/yoy_changes.csv: what changed at each step, LoB by LoB, N-1 and N values;
+* details/yoy.csv: one row per peril, step and column (total, LoBs): figures and effects;
+* details/yoy_changes.csv: what changed at each step, LoB by LoB, N-1 and N values;
 * yoy_report(): the content of the YoY sheet of result_report.xlsx, of the YoY tab of report.html
   and of the YoY sheet of summary.xlsx (JSON-ready).
 
@@ -11,12 +11,10 @@ recomputed figure to the N figure (checked at run time, yoy.check_sum).
 
 import math
 
-from multiline.common.layout import YOY_CHANGES_FILE, YOY_DIR, YOY_FILE
-from multiline.reporting.tables import r_number, write_csv
+from multiline.common.layout import YOY_CHANGES_TABLE, YOY_TABLE
+from multiline.reporting.tables import r_number
 from multiline.simulation.losses import TOTAL
 from multiline.yoy.steps import INDICATORS, PUBLISHED, REPORTED_RETURN_PERIODS, STEPS
-
-INDICATOR_NAMES = {"mean": "mean annual loss", "aep_200": "AEP 200", "oep_200": "OEP 200", "stec": "STEC"}
 
 # Steps whose LoB figures carry Monte Carlo noise: removing, adding or re-correlating LoBs changes the
 # correlated draws of the other LoBs (Cholesky factor, docs/limitations.md). Read them on the total.
@@ -32,16 +30,17 @@ NOTES = {
                 "in what changed).",
 }
 
-FIGURE_HEADER = (["step", "step name", "computed", "column"] + [INDICATOR_NAMES[i] for i in INDICATORS]
-                 + [f"effect on {INDICATOR_NAMES[i]}" for i in INDICATORS]
-                 + [f"total AEP {rp}" for rp in REPORTED_RETURN_PERIODS]
-                 + ["diversification benefit", "simulated years", "catfile years", "seconds", "LoBs recalibrated",
-                    "LoBs resimulated"])
-CHANGE_HEADER = ["step", "step name", "LoB", "item", "N-1 value", "N value", "note"]
+FIGURE_HEADER = (["step", "step_name", "computed", "column"] + list(INDICATORS)
+                 + [f"effect_{i}" for i in INDICATORS]
+                 + [f"total_aep_{rp}" for rp in REPORTED_RETURN_PERIODS]
+                 + ["diversification_benefit", "simulated_years", "catfile_years", "seconds", "lobs_recalibrated",
+                    "lobs_resimulated"])
+CHANGE_HEADER = ["step", "step_name", "lob", "item", "value_n_1", "value_n"]
+YOY_COLUMNS = {YOY_TABLE: FIGURE_HEADER, YOY_CHANGES_TABLE: CHANGE_HEADER}
 
 
 def computed_label(step):
-    if step.step is PUBLISHED:
+    if step.step == PUBLISHED:
         return "published"
     return "yes" if step.computed else "no"
 
@@ -101,19 +100,21 @@ def display_text(value):
     return str(value)
 
 
+def change_item(change):
+    """Item of a change, with its note in brackets (e.g. "severity law (deferred to the next step (...))")."""
+    return f"{change.item} ({change.note})" if change.note else change.item
+
+
 def change_rows(result):
     """Rows of yoy_changes.csv; a step without change has no row."""
-    return [[step.step.id, step.step.name, change.lob, change.item, change_text(change.previous),
-             change_text(change.current), change.note]
+    return [[step.step.id, step.step.name, change.lob, change_item(change), change_text(change.previous),
+             change_text(change.current)]
             for step in result.steps for change in step.changes]
 
 
-def write_yoy(folder, result):
-    """Write <peril>/yoy/yoy.csv and yoy_changes.csv. Returns the folder."""
-    folder = folder / YOY_DIR
-    write_csv(folder / YOY_FILE, FIGURE_HEADER, figure_rows(result))
-    write_csv(folder / YOY_CHANGES_FILE, CHANGE_HEADER, change_rows(result))
-    return folder
+def yoy_tables(result):
+    """Rows of the year-on-year tables of details/ (yoy.csv, yoy_changes.csv) for one peril."""
+    return {YOY_TABLE: figure_rows(result), YOY_CHANGES_TABLE: change_rows(result)}
 
 
 # ------------------------------------------------------------------------------------ waterfall
@@ -127,7 +128,7 @@ def waterfall(result, column=TOTAL, indicator="stec"):
     bars = []
     steps = result.steps
     first = steps[0]
-    bars.append({"label": "N-1 published" if first.step is PUBLISHED else "N-1 recomputed", "step": first.step.id,
+    bars.append({"label": "N-1 published" if first.step == PUBLISHED else "N-1 recomputed", "step": first.step.id,
                  "kind": "total", "value": first.value(column, indicator), "start": 0.0,
                  "end": first.value(column, indicator)})
     level = first.value(column, indicator)
@@ -162,9 +163,9 @@ def yoy_report(result):
             "simulated_years": step.simulated_years or None, "catfile_years": step.catfile_years or None,
             "seconds": round(step.seconds, 3), "recalibrated": list(step.recalibrated),
             "resimulated": list(step.resimulated), "noisy": step.step.id in NOISY_STEPS,
-            "changes": [{"lob": c.lob, "item": c.item, "previous": display_text(c.previous),
-                         "current": display_text(c.current), "note": c.note} for c in step.changes]})
-    published = result.steps[0].step is PUBLISHED
+            "changes": [{"lob": c.lob, "item": change_item(c), "previous": display_text(c.previous),
+                         "current": display_text(c.current)} for c in step.changes]})
+    published = result.steps[0].step == PUBLISHED
     return {
         "previous": result.previous_name,
         "seconds": round(result.seconds, 3),
@@ -191,7 +192,7 @@ def yoy_summary_rows(perils, details, previous_year):
                "status": "ERROR" if log.has_errors else "WARNING" if log.warnings else "OK"}
         if result is not None:
             first = result.steps[0]
-            row["N-1 published STEC"] = first.value(TOTAL, "stec") if first.step is PUBLISHED else None
+            row["N-1 published STEC"] = first.value(TOTAL, "stec") if first.step == PUBLISHED else None
             for step_id, effect in result.effects():
                 row["method effect" if step_id == "0b" else f"step {step_id}"] = effect
             row["N-1 recomputed STEC"] = result.step("0b").value(TOTAL, "stec")

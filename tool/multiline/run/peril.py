@@ -1,26 +1,27 @@
 """Run of one checked and calibrated peril: simulation, scenario backtest, downsizing to the
-catfile, output files and, with a previous year, the year-on-year steps."""
+catfile, its files and, with a previous year, the year-on-year steps. The rows of its tables of
+details/ are returned (written for the whole run by multiline.run.orchestration)."""
 
 from pathlib import Path
 
 from multiline.common.issues import IssueLog
-from multiline.common.layout import YOY_DIR
 from multiline.common.logs import log_issues
 from multiline.downsizing.catfile import CatfileError, build_catfile
 from multiline.inputs.checks import catfile_name as checks_catfile_name
 from multiline.reporting.tables import write_peril_outputs
-from multiline.reporting.yoy_tables import display_text, write_yoy
+from multiline.reporting.yoy_tables import display_text, yoy_tables
 from multiline.simulation.backtest import check_backtest, describe_backtest, scenario_backtest
 from multiline.simulation.losses import TOTAL, simulate_peril
 from multiline.yoy.steps import YoyError, run_yoy
 
 
 def simulate_and_write(name, peril, calibration, settings, output_dir, log, logger, previous=None):
-    """Simulate a calibrated peril, backtest it, downsize it and write its outputs; then, when
+    """Simulate a calibrated peril, backtest it, downsize it and write its files; then, when
     previous (PreviousYearPeril) is given, run its year-on-year steps.
 
-    Returns the figures of the run summary; problems go to log (the peril is then in error); the
-    year-on-year results and problems go to details["yoy"] and details["yoy_log"], never to log.
+    Returns the figures of the run summary and, in details["tables"], the rows of its tables of
+    details/; problems go to log (the peril is then in error); the year-on-year results and
+    problems go to details["yoy"] and details["yoy_log"], never to log.
     """
     result = simulate_peril(peril, calibration, settings.simulated_years)
     logger.info(f"- {name}: {result.events:,} events in {result.seconds:.1f} s "
@@ -40,14 +41,15 @@ def simulate_and_write(name, peril, calibration, settings, output_dir, log, logg
                   hint="increase the last event ID, or check the simulated and catfile years")
         return details
     details["catfile_events"] = catfile.events
-    folder = output_dir / name
     try:
-        figures = write_peril_outputs(folder, peril, calibration, result, backtest, catfile, settings)
+        figures, tables = write_peril_outputs(output_dir, name, peril, calibration, result, backtest, catfile,
+                                              settings)
     except OSError as error:
-        log.error("OUT-WRITE", f"outputs not written: {error}", str(folder), hint="close the files open in another "
-                  "program and check the free disk space")
+        log.error("OUT-WRITE", f"outputs not written: {error}", str(output_dir), hint="close the files open in "
+                  "another program and check the free disk space")
         return details
     details["figures"] = figures
+    details["tables"] = tables
     details["backtest"] = backtest
     details["stec"] = figures.catfile_stec
     details["full_stec"] = figures.full_stec
@@ -56,16 +58,16 @@ def simulate_and_write(name, peril, calibration, settings, output_dir, log, logg
     logger.info(f"    catfile: {catfile.events:,} events in {catfile.years:,} years, event IDs "
                 f"{parameters.first_event_id:,} to {parameters.first_event_id + max(catfile.events, 1) - 1:,}; "
                 f"STEC {stec_value:,.0f} (AEP 200 {aep_200:,.0f} - mean {mean:,.0f})")
-    logger.info(f"    outputs: {folder}")
     if previous is not None:
         del result      # memory: only the N catfile is needed (step 9)
-        details["yoy"], details["yoy_log"] = year_on_year(name, previous, peril, settings, catfile, logger, folder)
+        details["yoy"], details["yoy_log"] = year_on_year(name, previous, peril, settings, catfile, logger)
+        if details["yoy"] is not None:
+            tables.update(yoy_tables(details["yoy"]))
     return details
 
 
-def year_on_year(name, previous, peril, settings, catfile, logger, folder):
-    """Year-on-year steps of one peril, after its N run: (YoyResult or None, IssueLog). The step
-    tables are written to folder/yoy (folder: output folder of the peril)."""
+def year_on_year(name, previous, peril, settings, catfile, logger):
+    """Year-on-year steps of one peril, after its N run: (YoyResult or None, IssueLog)."""
     yoy_log = IssueLog()
     try:
         yoy = run_yoy(previous, peril, (previous.simulated_years, previous.catfile_years),
@@ -91,11 +93,6 @@ def year_on_year(name, previous, peril, settings, catfile, logger, folder):
                 what += f"; +{len(step.changes) - 3} more"
             logger.info(f"      {step.step.id:<3}{step.step.name:<16}{value:>18,.0f}{effect}" + (f"  {what}" if what else ""))
             before = value
-        try:
-            logger.info(f"    year-on-year outputs: {write_yoy(folder, yoy)}")
-        except OSError as error:
-            yoy_log.error("YOY-WRITE", f"year-on-year tables not written: {error}", str(folder / YOY_DIR),
-                          hint="close the files open in another program and check the free disk space")
     log_issues(logger, f"{name}: year-on-year", yoy_log)
     return yoy, yoy_log
 

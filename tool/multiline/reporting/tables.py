@@ -1,16 +1,17 @@
-"""Output files of a peril: calibration, backtests, catfiles and plots (folders: common/layout.py).
+"""Output files of a peril: its ReMetrica catfile in catfiles/, its tables (rows of the run tables
+of details/) and its optional full-size catfile in details/<peril>/ (layout: common/layout.py).
 
 Every CSV file uses "," as separator and "." as decimal mark. The ReMetrica catfile is
 written exactly as R's write.csv wrote it (quoted header, quoted model ID, numbers with
 15 significant digits in R's notation), so that it imports in ReMetrica as before.
 
 Differences with R, on purpose:
-  * the table of a custom LoB is written next to its Severity file, under a name of its
-    own and referenced by that relative name; R named it after the current second (two
-    custom LoBs calibrated in the same second shared one table, BUG-008) and wrote an
-    absolute path;
-  * frequency.csv also gives the variance (R wrote the Negative Binomial parameters only);
-  * fitting_errors.csv holds every LoB (R's global file was overwritten by each LoB);
+  * one table per kind for the whole run (details/*.csv, columns entity and peril first) instead
+    of one file per peril and per LoB; the table of a custom LoB is in calibration_custom_tables.csv
+    (R named it after the current second, two custom LoBs calibrated in the same second sharing one
+    table, BUG-008);
+  * the frequency table also gives the variance (R wrote the Negative Binomial parameters only);
+  * the fitting errors of every LoB are kept (R's global file was overwritten by each LoB);
   * no RData file (decision of the migration).
 """
 
@@ -21,14 +22,17 @@ from pathlib import Path
 
 import numpy as np
 
-from multiline.common.layout import BACKTESTS_DIR, CALIBRATION_DIR, CATFILE_DIR, PLOTS_DIR, STEC_FILE
+from multiline.common.layout import (CATFILES_DIR, CORRELATIONS_TABLE, CURVES_TABLE, CUSTOM_TABLE, DOWNSIZING_TABLE,
+                                     FITS_TABLE, FREQUENCY_TABLE, SCENARIOS_TABLE, SEVERITY_TABLE,
+                                     STEC_TABLE, YOY_CHANGES_TABLE, YOY_TABLE, peril_details_dir, table_path)
 from multiline.downsizing.backtest import (CATFILE_RETURN_PERIODS, catfile_curves, downsizing_backtest, full_size_stec,
                                            stec)
-from multiline.downsizing.catfile import MODEL_ID
+from multiline.downsizing.catfile import CATFILE_KEY_COLUMNS, EVENT_ID_COLUMN, MODEL_ID, YEAR_COLUMN
 from multiline.frequency.laws import NEGATIVE_BINOMIAL
 from multiline.inputs.checks import catfile_name
 from multiline.severity.laws import Custom
 from multiline.simulation.losses import CURVE_RETURN_PERIODS, TOTAL, curves
+from multiline.yoy.steps import REPORTED_RETURN_PERIODS
 
 
 # ------------------------------------------------------------------------------- number format
@@ -82,7 +86,7 @@ def write_remetrica_catfile(path, catfile):
     """ReMetrica catfile in R's write.csv format (row.names = FALSE), Windows line endings."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    header = ",".join(f'"{name}"' for name in ["Model_ID", "Year", "EventID", *catfile.lob_names])
+    header = ",".join(f'"{name}"' for name in [*CATFILE_KEY_COLUMNS, *catfile.lob_names])
     with open(path, "w", newline="", encoding="utf-8") as handle:
         handle.write(header + CATFILE_EOL)
         for year, event_id, losses in zip(catfile.event_years, catfile.event_ids, catfile.losses):
@@ -98,12 +102,12 @@ def full_size_catfile_name(parameters):
 
 
 def write_full_size_catfile(path, result, lob_names):
-    """Every simulated event: Year, EventID (1 to events), LoBs, Total_Loss (R fwrite)."""
+    """Every simulated event: YEAR, EVENTID (1 to events), LoBs, Total_Loss (R fwrite)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     columns = [result.lob_names.index(name) for name in lob_names]
     with open(path, "w", newline="", encoding="utf-8") as handle:
-        handle.write(",".join(["Year", "EventID", *lob_names, TOTAL]) + CATFILE_EOL)
+        handle.write(",".join([YEAR_COLUMN, EVENT_ID_COLUMN, *lob_names, TOTAL]) + CATFILE_EOL)
         for event, (year, losses) in enumerate(zip(result.event_years, result.losses), start=1):
             values = losses[columns]
             cells = [str(int(year)), str(event), *(r_number(x) for x in values), r_number(values.sum())]
@@ -111,36 +115,54 @@ def write_full_size_catfile(path, result, lob_names):
     return path
 
 
-# ------------------------------------------------------------------------------- calibration
+# ------------------------------------------------------------------------------- tables of details/
 
-def write_frequency(path, frequency):
-    header, row = ["Distribution", "Mean", "Variance"], [frequency.distribution, frequency.mean, frequency.variance]
-    if frequency.distribution == NEGATIVE_BINOMIAL:
-        header += ["Param.NB.r.r", "Param.NB.p.p"]   # R column names
-        row += [frequency.r, frequency.p]
-    return write_csv(path, header, [row])
+KEY_COLUMNS = ["entity", "peril"]
+SEVERITY_PARAMETERS = 3        # most ReMetrica parameters of a law
+TABLE_COLUMNS = {
+    FREQUENCY_TABLE: ["distribution", "mean", "variance", "nb_r", "nb_p"],
+    SEVERITY_TABLE: ["lob", "distribution"] + [f"{kind}_{n}" for n in range(1, SEVERITY_PARAMETERS + 1)
+                                               for kind in ("parameter", "value")],
+    FITS_TABLE: ["lob", "law", "used", "status", "method", "fitting_error", "rank", "message"],
+    CUSTOM_TABLE: ["lob", "percentile", "loss"],
+    SCENARIOS_TABLE: ["lob", "check", "return_period", "target_loss", "exact_loss", "simulated_loss", "gap",
+                      "simulated_return_period", "z_score", "band_low_95", "band_high_95"],
+    CORRELATIONS_TABLE: ["lob_1", "lob_2", "input", "simulated", "difference"],
+    DOWNSIZING_TABLE: ["column", "curve", "statistic", "full_size", "catfile", "gap"],
+    CURVES_TABLE: ["column", "RP", "full_size_AEP", "full_size_OEP", "catfile_AEP", "catfile_OEP"],
+    STEC_TABLE: ["column", "catfile_mean", "catfile_aep_200", "catfile_stec", "full_size_mean", "full_size_aep_200",
+                 "full_size_stec"],
+}
+TABLES = list(TABLE_COLUMNS) + [YOY_TABLE, YOY_CHANGES_TABLE]     # order of the files in details/
+# curves.csv puts both curves side by side: the full simulation and the catfile use the same return periods
+assert [float(rp) for rp in CATFILE_RETURN_PERIODS] == CURVE_RETURN_PERIODS.tolist()
 
 
-def severity_table_name(lob):
-    return f"Severity_{lob}_table.csv"
+def frequency_rows(frequency):
+    nb = [frequency.r, frequency.p] if frequency.distribution == NEGATIVE_BINOMIAL else [None, None]
+    return [[frequency.distribution, frequency.mean, frequency.variance, *nb]]
 
 
-def write_severity(folder, lob, severity):
-    """Severity_<LoB>.csv with the ReMetrica parameters (R write.distr); for a custom LoB,
-    the table (percentile, loss; no header, as R) in its own file, referenced by name."""
-    folder = Path(folder)
-    if isinstance(severity, Custom):
-        table = folder / severity_table_name(lob)
-        table.parent.mkdir(parents=True, exist_ok=True)
-        with open(table, "w", newline="", encoding="utf-8") as handle:
-            writer = csv.writer(handle)
-            for percentile, loss in zip(severity.percentiles, severity.losses):
-                writer.writerow([_value(percentile), _value(loss)])
-        return write_csv(folder / f"Severity_{lob}.csv", ["Distribution", "filename"],
-                         [[severity.remetrica_name, table.name]])
-    parameters = severity.remetrica_parameters()
-    return write_csv(folder / f"Severity_{lob}.csv", ["Distribution", *parameters],
-                     [[severity.remetrica_name, *parameters.values()]])
+def severity_rows(calibration):
+    """Law and ReMetrica parameters of each calibrated LoB (R: one Severity_<LoB>.csv per LoB)."""
+    rows = []
+    for lob in calibration.lobs.values():
+        severity = lob.severity
+        if severity is None:
+            continue
+        if isinstance(severity, Custom):
+            parameters = {"table": f"{CUSTOM_TABLE}.csv"}
+        else:
+            parameters = severity.remetrica_parameters()
+        cells = [cell for item in parameters.items() for cell in item]
+        rows.append([lob.name, severity.remetrica_name, *cells,
+                     *[None] * (2 * SEVERITY_PARAMETERS - len(cells))])
+    return rows
+
+
+def custom_table_rows(calibration):
+    return [[lob.name, percentile, loss] for lob in calibration.lobs.values() if isinstance(lob.severity, Custom)
+            for percentile, loss in zip(lob.severity.percentiles, lob.severity.losses)]
 
 
 def fitting_error_rows(calibration):
@@ -159,100 +181,78 @@ def fitting_error_rows(calibration):
     return rows
 
 
-def write_calibration(folder, calibration):
-    folder = Path(folder)
-    write_frequency(folder / "frequency.csv", calibration.frequency)
-    for lob in calibration.lobs.values():
-        if lob.severity is not None:
-            write_severity(folder, lob.name, lob.severity)
-    write_csv(folder / "fitting_errors.csv",
-              ["lob", "law", "chosen", "status", "method", "fitting_error", "rank", "message"],
-              fitting_error_rows(calibration))
+def scenario_rows(backtest):
+    return [[row.lob, row.kind, row.return_period, row.target_loss, row.exact_loss, row.simulated_loss, row.gap,
+             row.simulated_return_period, row.z_score, row.band_low, row.band_high] for row in backtest]
 
 
-# ------------------------------------------------------------------------------- backtests
-
-def write_scenarios(path, backtest):
-    header = ["lob", "check", "return_period", "target_loss", "exact_loss", "simulated_loss", "gap",
-              "simulated_return_period", "z_score", "band_low_95", "band_high_95"]
-    return write_csv(path, header, [[row.lob, row.kind, row.return_period, row.target_loss, row.exact_loss,
-                                     row.simulated_loss, row.gap, row.simulated_return_period, row.z_score,
-                                     row.band_low, row.band_high] for row in backtest])
-
-
-def write_correlations(path, peril, result):
-    """Input correlation of the normal variates against the simulated one (R correl. check)."""
+def correlation_rows(peril, normal_correlation, names):
+    """Input correlation of the normal variates against the simulated one (R correl. check);
+    names: LoBs in simulation order."""
     rows = []
-    names = result.lob_names
     for i, first in enumerate(names):
         for j in range(i + 1, len(names)):
             second = names[j]
             target = float(peril.correlation.loc[first, second])
-            simulated = float(result.normal_correlation[i, j])
+            simulated = float(normal_correlation[i, j])
             rows.append([first, second, target, simulated, simulated - target])
-    return write_csv(path, ["lob_1", "lob_2", "input", "simulated", "difference"], rows)
+    return rows
 
 
-def write_curves(path, curve_values, return_periods, column_names):
-    rows = []
-    for curve in ("AEP", "OEP"):
-        for position, rp in enumerate(return_periods):
-            rows.append([curve, rp, *curve_values[curve][position]])
-    return write_csv(path, ["curve", "RP", *column_names], rows)
+CHART_POINTS = 200               # log-spaced points of the AEP / OEP curves (curves.csv and the reports)
 
 
-def write_downsizing(path, rows):
-    return write_csv(path, ["column", "curve", "statistic", "full_size", "catfile", "gap"],
-                     [[r.column, r.curve, r.statistic, r.full_size, r.catfile, r.gap] for r in rows])
+def chart_return_periods():
+    """Return periods of the AEP / OEP curves of curves.csv and of the reports: about 130 integers from 1 to
+    1,000, log spaced (CHART_POINTS before removing the duplicates), the return periods of the reports
+    (RP 200 included) and 2,000."""
+    grid = np.round(np.geomspace(1, 1000, CHART_POINTS)).astype(int)
+    return sorted({int(rp) for rp in grid} | set(REPORTED_RETURN_PERIODS) | {2000})
 
 
-def write_stec(path, catfile_stec, full_stec):
-    rows = [[name, *catfile_stec[name], *full_stec[name]] for name in catfile_stec]
-    return write_csv(path, ["column", "catfile_mean", "catfile_aep_200", "catfile_stec",
-                            "full_size_mean", "full_size_aep_200", "full_size_stec"], rows)
+def curve_rows(figures):
+    """AEP and OEP of the full simulation and of the catfile, column by column (catfile order), at the
+    return periods of the charts (every return period from 1 to 1,000 would be 1,001 rows per column)."""
+    full = figures.full_in_catfile_order()
+    down = figures.catfile_curves
+    position = {int(rp): i for i, rp in enumerate(CATFILE_RETURN_PERIODS)}
+    rows = [position[rp] for rp in chart_return_periods()]
+    return [[column, CATFILE_RETURN_PERIODS[i], full["AEP"][i, c], full["OEP"][i, c], down["AEP"][i, c],
+             down["OEP"][i, c]] for c, column in enumerate(figures.catfile_columns) for i in rows]
 
 
-# ------------------------------------------------------------------------------- plots
-
-FULL_SIZE_COLOR = "#257de0"   # categorical slot 1
-CATFILE_COLOR = "#f47230"     # categorical slot 2
+def stec_rows(catfile_stec, full_stec):
+    return [[name, *catfile_stec[name], *full_stec[name]] for name in catfile_stec]
 
 
-def write_plots(folder, full_curves, down_curves, column_names):
-    """One PNG per column (total and LoBs): AEP and OEP, full simulation against catfile."""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+def peril_tables(peril, calibration, backtest, figures, lob_names):
+    """Rows of every table of details/ for one downsized peril, without the key columns."""
+    return {
+        FREQUENCY_TABLE: frequency_rows(calibration.frequency),
+        SEVERITY_TABLE: severity_rows(calibration),
+        FITS_TABLE: fitting_error_rows(calibration),
+        CUSTOM_TABLE: custom_table_rows(calibration),
+        SCENARIOS_TABLE: scenario_rows(backtest),
+        CORRELATIONS_TABLE: correlation_rows(peril, figures.normal_correlation, lob_names),
+        DOWNSIZING_TABLE: [[r.column, r.curve, r.statistic, r.full_size, r.catfile, r.gap] for r in figures.downsizing],
+        CURVES_TABLE: curve_rows(figures),
+        STEC_TABLE: stec_rows(figures.catfile_stec, figures.full_stec),
+    }
 
-    folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
-    full_rp = np.asarray(CURVE_RETURN_PERIODS, dtype=float)
-    down_rp = np.asarray(CATFILE_RETURN_PERIODS, dtype=float)
+
+def write_run_tables(output_dir, peril_rows, yoy_columns=None):
+    """Write the tables of details/: one file per table, the rows of every peril in turn.
+
+    peril_rows: [(entity, peril, {table: rows})] in the order of the perils; yoy_columns: {table: header}
+    of the year-on-year tables (written only when given). A table is written when one peril at least
+    has it (even without rows). Returns the paths written."""
+    columns = {**TABLE_COLUMNS, **(yoy_columns or {})}
     paths = []
-    for column, name in enumerate(column_names):
-        figure, axes = plt.subplots(1, 2, figsize=(11, 4.2), sharey=True)
-        for axis, curve in zip(axes, ("AEP", "OEP")):
-            axis.plot(full_rp, full_curves[curve][:, column] / 1e6, color=FULL_SIZE_COLOR, linewidth=2,
-                      label="full simulation")
-            axis.plot(down_rp, down_curves[curve][:, column] / 1e6, color=CATFILE_COLOR, linewidth=2,
-                      label="catfile")
-            axis.set_xscale("log")
-            axis.set_title(curve, color="#191919")
-            axis.set_xlabel("return period (years)", color="#666666")
-            axis.grid(True, which="major", color="#e6e6e6", linewidth=0.8)
-            for side in ("top", "right"):
-                axis.spines[side].set_visible(False)
-            for side in ("left", "bottom"):
-                axis.spines[side].set_color("#bbbbbb")
-            axis.tick_params(colors="#666666")
-        axes[0].set_ylabel("loss (millions)", color="#666666")
-        axes[0].legend(frameon=False)
-        figure.suptitle(name, color="#191919")
-        figure.tight_layout()
-        path = folder / f"aep_oep_{name}.png"
-        figure.savefig(path, dpi=110)
-        plt.close(figure)
-        paths.append(path)
+    for table in TABLES:
+        if table not in columns or not any(table in tables for _, _, tables in peril_rows):
+            continue
+        rows = ([entity, peril, *row] for entity, peril, tables in peril_rows for row in tables.get(table, ()))
+        paths.append(write_csv(table_path(output_dir, table), KEY_COLUMNS + columns[table], rows))
     return paths
 
 
@@ -281,26 +281,13 @@ def compute_figures(result, catfile):
                         result.normal_correlation)
 
 
-def write_peril_outputs(folder, peril, calibration, result, backtest, catfile, settings, figures=None):
-    """Write every output file of a downsized peril. Returns its PerilFigures."""
-    figures = figures or compute_figures(result, catfile)
-    folder = Path(folder)
-    write_calibration(folder / CALIBRATION_DIR, calibration)
-
-    backtests = folder / BACKTESTS_DIR
-    write_scenarios(backtests / "scenarios.csv", backtest)
-    write_correlations(backtests / "correlations.csv", peril, result)
-    write_curves(backtests / "aep_oep_full_size.csv", figures.full_curves, CURVE_RETURN_PERIODS, figures.full_columns)
-    write_curves(backtests / "aep_oep_catfile.csv", figures.catfile_curves, CATFILE_RETURN_PERIODS,
-                 figures.catfile_columns)
-    write_downsizing(backtests / "downsizing.csv", figures.downsizing)
-    write_stec(backtests / STEC_FILE, figures.catfile_stec, figures.full_stec)
-
-    write_remetrica_catfile(folder / CATFILE_DIR / catfile_name(peril.parameters), catfile)
+def write_peril_outputs(output_dir, name, peril, calibration, result, backtest, catfile, settings):
+    """Write the files of a downsized peril: its catfile (catfiles/) and its optional full-size catfile
+    (details/<peril>/). Returns (PerilFigures, rows of its tables of details/)."""
+    figures = compute_figures(result, catfile)
+    output_dir = Path(output_dir)
+    write_remetrica_catfile(output_dir / CATFILES_DIR / catfile_name(peril.parameters), catfile)
+    folder = peril_details_dir(output_dir, name)
     if settings.full_size_catfile:
-        write_full_size_catfile(folder / CATFILE_DIR / full_size_catfile_name(peril.parameters), result,
-                                catfile.lob_names)
-    if settings.plots:
-        write_plots(folder / PLOTS_DIR, figures.full_in_catfile_order(), figures.catfile_curves,
-                    figures.catfile_columns)
-    return figures
+        write_full_size_catfile(folder / full_size_catfile_name(peril.parameters), result, catfile.lob_names)
+    return figures, peril_tables(peril, calibration, backtest, figures, result.lob_names)

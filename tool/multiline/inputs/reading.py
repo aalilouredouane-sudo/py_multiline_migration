@@ -249,7 +249,6 @@ def read_run_settings(inputs_dir, log, workbook=None):
         output_dir=absolute(values["output_folder"]),
         simulated_years=values["simulated_years"],
         catfile_years=values["catfile_years"],
-        plots=values["plots"] == "Yes",
         full_size_catfile=values["full_size_catfile"] == "Yes",
         previous_year_inputs=absolute(values["previous_year_inputs"]),
         previous_year_outputs=absolute(values["previous_year_outputs"]),

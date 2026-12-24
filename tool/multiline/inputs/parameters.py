@@ -1,8 +1,9 @@
 """Parameter workbook: parameters.xlsx at the root of the input folder.
 
 Sheets:
+    Read me how to fill the workbook and the peril folders, colours and checks (not read by the tool)
     Run     run-level settings, one row per setting:
-            A key (hidden) | B section | C parameter | D value | E unit | F description | G check
+            A key (hidden) | B section | C parameter | D value | E unit | F description | G check | H example
     Perils  one row per peril folder:
             row 5 keys (hidden) | row 6 headers | row 7 descriptions | data from row 8
             A peril folder | one column per peril parameter | last column: check
@@ -18,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
@@ -26,6 +28,7 @@ from multiline import __version__
 from multiline.common.referential import FREE_PARAMETERS, REFERENTIAL
 
 PARAMETERS_FILE = "parameters.xlsx"
+README_SHEET = "Read me"
 RUN_SHEET = "Run"
 PERILS_SHEET = "Perils"
 LISTS_SHEET = "Lists"
@@ -77,7 +80,7 @@ PERIL_PARAMETER_SPECS = (
                   unit="events / year", strictly_positive=True, legacy_name="frequency_mean"),
     ParameterSpec("frequency_variance", "FREQUENCY", "Annual variance", "float",
                   "Variance > mean: Negative Binomial. Variance <= mean: Poisson (variance ignored).",
-                  unit="(events / year)²", strictly_positive=True, legacy_name="frequency_var"),
+                  unit="events² / year²", strictly_positive=True, legacy_name="frequency_var"),
     ParameterSpec("frequency_model", "FREQUENCY", "→ Frequency model used", "computed",
                   "Calculated from the mean and the variance.",
                   formula='=IF(AND(ISNUMBER({frequency_mean}),ISNUMBER({frequency_variance})),'
@@ -88,6 +91,17 @@ PERIL_PARAMETER_SPECS = (
                   "Highest event ID of the catfile (must leave room for all catfile events).",
                   minimum=1, default=1_000_000, legacy_name="EventIDMax"),
 )
+
+# Examples shown in grey next to the cells to fill (never used as values)
+EXAMPLES = {
+    "folder": "AXA France/Marine", "entity": "AXA France", "peril": "Marine", "zone": "France", "currency": "EUR - Euro",
+    "amount_unit": "Units", "target_year": "2027", "frequency_mean": "0.25", "frequency_variance": "0.30",
+    "first_event_id": "1", "last_event_id": "1,000,000",
+    "run_name": "multiline_2027", "output_folder": r"D:\Multiline\outputs", "simulated_years": "1,000,000",
+    "catfile_years": "50,000", "full_size_catfile": "No",
+    "previous_year_inputs": r"D:\Multiline\outputs\multiline_2026_20260115_101500\inputs_snapshot",
+    "previous_year_outputs": r"D:\Multiline\outputs\multiline_2026_20260115_101500",
+}
 
 RUN_SETTING_SPECS = (
     ParameterSpec("run_name", "RUN", "Run name", "text", "Name of the output folder of the run.",
@@ -100,8 +114,6 @@ RUN_SETTING_SPECS = (
     ParameterSpec("catfile_years", "SIMULATION", "Catfile years", "int",
                   "Number of years kept in the ReMetrica catfile (simulated years must be a multiple).",
                   unit="years", default=50_000, minimum=100, legacy_name="simulation_catfile"),
-    ParameterSpec("plots", "OUTPUTS", "Plots", "choice", "Produce the plots.", choices=dict(zip(YES_NO, YES_NO)),
-                  default="Yes", legacy_name="full_graphical_analysis"),
     ParameterSpec("full_size_catfile", "OUTPUTS", "Full-size catfile", "choice",
                   "Also write the catfile of all simulated years (large file).",
                   choices=dict(zip(YES_NO, YES_NO)), default="No"),
@@ -122,6 +134,9 @@ _INPUT_FILL = PatternFill("solid", fgColor="FFF2CC")      # yellow: to fill
 _COMPUTED_FILL = PatternFill("solid", fgColor="EDEDED")   # grey: calculated
 _SECTION_FONT = Font(bold=True, color="00008F")
 _NOTE_FONT = Font(italic=True, color="595959")
+_EXAMPLE_FONT = Font(italic=True, color="8C8C8C")                 # grey: example, not a value
+_OK_FILL, _OK_FONT = PatternFill("solid", fgColor="E2F0D9"), Font(bold=True, color="2E7D32")
+_KO_FILL, _KO_FONT = PatternFill("solid", fgColor="FBE2E2"), Font(bold=True, color="C62828")
 _THIN = Side(style="thin", color="BFBFBF")
 _BORDER = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
 
@@ -219,6 +234,97 @@ def _validation(spec, list_ranges):
     )
 
 
+def _status_colours(sheet, cells, first_cell):
+    """Checks in green (✔) or red (✖): cells is a range, first_cell its top-left cell (relative reference)."""
+    sheet.conditional_formatting.add(cells, FormulaRule(formula=[f'LEFT({first_cell},1)="✖"'], fill=_KO_FILL,
+                                                        font=_KO_FONT, stopIfTrue=True))
+    sheet.conditional_formatting.add(cells, FormulaRule(formula=[f'LEFT({first_cell},1)="✔"'], fill=_OK_FILL,
+                                                        font=_OK_FONT))
+
+
+README = (
+    ("title", "MULTILINE – READ ME"),
+    ("note", "One parameters.xlsx at the root of the input folder: the run settings (sheet Run) and one row per "
+             "peril folder (sheet Perils). The tool reads the sheets Run and Perils only."),
+    ("section", "1. Fill the workbook"),
+    ("text", "Sheet Run: the run name, the output folder, the number of simulated and catfile years, the previous "
+             "year folders for the year-on-year analysis. Keep the defaults if unsure."),
+    ("text", "Sheet Perils: one row per peril folder: its folder (relative to the input folder), entity, peril, zone, "
+             "currency, amount unit, target year, frequency and event IDs."),
+    ("text", "Until the status at the top of both sheets shows ✔: each row shows its first problem in its Check cell."),
+    ("section", "Colours and checks"),
+    ("legend", "Yellow cell", "to fill (drop-down list when the cell has one)", _INPUT_FILL, None),
+    ("legend", "Grey cell", "calculated, do not fill", _COMPUTED_FILL, None),
+    ("legend", "Grey italic text", "example (Run: column Example; Perils: below the headers), never used", None,
+     _EXAMPLE_FONT),
+    ("legend", "✔", "the value is valid", _OK_FILL, _OK_FONT),
+    ("legend", "✖", "to fix: the message says what is wrong", _KO_FILL, _KO_FONT),
+    ("section", "2. Fill each peril folder (CSV files, any separator: , ; or tab)"),
+    ("file", "Multiline_miss_factors.csv", "LoBName, MissFactor: every LoB of the peril (this file marks a peril "
+             "folder). A miss factor is the share of the peril events that do not hit the LoB."),
+    ("file", "Multiline_severity_correlation_matrix.csv", "correlation between the LoBs: LoB names in the first "
+             "row and the first column"),
+    ("file", "Multiline_loss_scenarios.csv", "LoBName, Threshold, RP1, Loss_RP1, RP2, Loss_RP2, Limit: the two "
+             "scenarios and the PML of each fitted LoB"),
+    ("file", "Distributions_LoB.csv", "LoBName, Distribution: the severity law of each fitted LoB"),
+    ("file", "Multiline_loss_custom.csv", "Percentile + one column per custom LoB (percentile table)"),
+    ("file", "LoB_mapping_previous_year.csv", "optional, year-on-year: LoB_previous_year, LoB (LoBs renamed since "
+             "the previous year)"),
+    ("text", "Amounts are in the currency and the amount unit of the peril row. A LoB is either fitted (scenarios) "
+             "or custom (table), never both. Keep the LoB names from one year to the next."),
+    ("section", "3. Run the tool"),
+    ("text", "Command prompt in the tool folder: python main.py path\\to\\inputs (or drop the input folder on "
+             "run_multiline.bat)."),
+    ("text", "Outputs (output folder of the run): report.html (open it first), catfiles/ (the ReMetrica catfiles), "
+             "summary.xlsx, details/ (technical tables and the result report of each peril), logs/ (run.log, "
+             "input_checks.csv: every error and warning)."),
+    ("text", "Year-on-year analysis: next year, give the inputs_snapshot folder of this run as Previous year input "
+             "folder (sheet Run)."),
+)
+
+
+def _build_readme_sheet(sheet):
+    sheet.sheet_view.showGridLines = False
+    sheet.column_dimensions["A"].width = 2
+    sheet.column_dimensions["B"].width = 42
+    sheet.column_dimensions["C"].width = 110
+    row = 1
+    for kind, *content in README:
+        if kind == "title":
+            for column in "BC":
+                sheet[f"{column}{row}"].fill = _TITLE_FILL
+            sheet[f"B{row}"] = content[0]
+            sheet[f"B{row}"].font = _TITLE
+        elif kind == "note":
+            sheet[f"B{row}"] = content[0] + f" Template version {__version__}."
+            sheet[f"B{row}"].font = _NOTE_FONT
+            row += 1
+        elif kind == "section":
+            row += 1
+            sheet[f"B{row}"] = content[0]
+            sheet[f"B{row}"].font = Font(bold=True, size=12, color="00008F")
+        elif kind == "text":
+            sheet.merge_cells(f"B{row}:C{row}")
+            sheet[f"B{row}"] = content[0]
+            sheet[f"B{row}"].alignment = Alignment(wrap_text=True, vertical="top")
+            sheet.row_dimensions[row].height = 30
+        else:   # legend, file: two columns
+            sheet[f"B{row}"], sheet[f"C{row}"] = content[0], content[1]
+            sheet[f"C{row}"].alignment = Alignment(wrap_text=True, vertical="top")
+            if kind == "file":
+                sheet[f"B{row}"].font = Font(bold=True)
+                sheet.row_dimensions[row].height = 30
+            else:
+                fill, font = content[2], content[3]
+                if fill is not None:
+                    sheet[f"B{row}"].fill = fill
+                if font is not None:
+                    sheet[f"B{row}"].font = font
+            for column in "BC":
+                sheet[f"{column}{row}"].border = _BORDER
+        row += 1
+
+
 def _title(sheet, title, note, first_column, last_column):
     for column in range(first_column, last_column + 1):
         sheet.cell(row=1, column=column).fill = _TITLE_FILL
@@ -232,11 +338,13 @@ def _build_run_sheet(sheet, values, list_ranges):
     specs = RUN_SETTING_SPECS
     last_row = RUN_FIRST_ROW + len(specs) - 1
     _title(sheet, "MULTILINE – RUN SETTINGS",
-           f"Fill the yellow cells (drop-down lists where available). Template version {__version__}.", 2, 7)
+           f"Fill the yellow cells (drop-down lists where available); examples in grey. How to fill: sheet Read me. "
+           f"Template version {__version__}.", 2, 8)
     failed = f'COUNTIF(G{RUN_FIRST_ROW}:G{last_row},"✖*")'
     sheet["B3"] = f'=IF({failed}=0,"✔ All checks OK","✖ "&{failed}&" check(s) to fix")'
     sheet["B3"].font = Font(bold=True, size=12)
-    for col, header in enumerate(["key", "Section", "Parameter", "Value", "Unit", "Description", "Check"], start=1):
+    for col, header in enumerate(["key", "Section", "Parameter", "Value", "Unit", "Description", "Check", "Example"],
+                                 start=1):
         cell = sheet.cell(row=RUN_FIRST_ROW - 1, column=col, value=header)
         cell.font, cell.fill, cell.border = Font(bold=True), _HEADER_FILL, _BORDER
 
@@ -256,7 +364,8 @@ def _build_run_sheet(sheet, values, list_ranges):
         sheet.cell(row=row, column=5, value=spec.unit)
         sheet.cell(row=row, column=6, value=spec.description)
         sheet.cell(row=row, column=7, value=_run_check_formula(spec, f"D{row}", list_ranges))
-        for col in range(2, 8):
+        sheet.cell(row=row, column=8, value=EXAMPLES.get(spec.key)).font = _EXAMPLE_FONT
+        for col in range(2, 9):
             sheet.cell(row=row, column=col).border = _BORDER
             sheet.cell(row=row, column=col).alignment = Alignment(vertical="center", wrap_text=col == 6)
         if spec.kind == "choice":
@@ -265,8 +374,10 @@ def _build_run_sheet(sheet, values, list_ranges):
             sheet.add_data_validation(validation)
 
     sheet.column_dimensions["A"].hidden = True
-    for col, width in zip("BCDEFG", (16, 26, 30, 10, 70, 26)):
+    for col, width in zip("BCDEFGH", (16, 26, 30, 14, 70, 30, 40)):
         sheet.column_dimensions[col].width = width
+    _status_colours(sheet, f"G{RUN_FIRST_ROW}:G{last_row}", f"G{RUN_FIRST_ROW}")
+    _status_colours(sheet, "B3", "B3")
     sheet.freeze_panes = f"A{RUN_FIRST_ROW}"
 
 
@@ -274,8 +385,8 @@ def _peril_columns():
     """[(key, label, description, spec or None)] of the Perils sheet, left to right."""
     columns = [(FOLDER_KEY, "Peril folder", "Folder of the peril CSV files, relative to the input folder.", None)]
     for spec in PERIL_PARAMETER_SPECS:
-        description = f"{spec.description} ({spec.unit})" if spec.unit else spec.description
-        columns.append((spec.key, spec.label, description, spec))
+        label = f"{spec.label} ({spec.unit})" if spec.unit else spec.label
+        columns.append((spec.key, label, spec.description, spec))
     columns.append((CHECK_KEY, "Check", "First problem of the row (✔ when the row is valid).", None))
     return columns
 
@@ -288,8 +399,8 @@ def _build_perils_sheet(sheet, perils, list_ranges):
     check = letters[CHECK_KEY]
 
     _title(sheet, "MULTILINE – PERILS",
-           f"One row per peril folder. Fill the yellow cells; grey cells are calculated. "
-           f"Template version {__version__}.", 1, len(columns))
+           f"One row per peril folder. Fill the yellow cells (example in grey below each header); grey cells are "
+           f"calculated. How to fill: sheet Read me. Template version {__version__}.", 1, len(columns))
     failed = f'COUNTIF({check}{PERILS_FIRST_ROW}:{check}{last_row},"✖*")'
     filled = f'COUNTIF({check}{PERILS_FIRST_ROW}:{check}{last_row},"✔")'
     sheet["A3"] = (f'=IF({failed}=0,"✔ All checks OK ("&{filled}&" peril(s))",'
@@ -301,13 +412,15 @@ def _build_perils_sheet(sheet, perils, list_ranges):
         header = sheet.cell(row=PERILS_KEY_ROW + 1, column=index, value=label)
         header.font, header.fill, header.border = Font(bold=True), _HEADER_FILL, _BORDER
         header.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-        note = sheet.cell(row=PERILS_KEY_ROW + 2, column=index, value=description)
+        example = EXAMPLES.get(key)
+        note = sheet.cell(row=PERILS_KEY_ROW + 2, column=index,
+                          value=description + (f"\nExample: {example}" if example else ""))
         note.font = Font(italic=True, size=9, color="595959")
         note.alignment = Alignment(vertical="top", wrap_text=True)
         note.border = _BORDER
         sheet.column_dimensions[get_column_letter(index)].width = 40 if key == CHECK_KEY else 20
     sheet.row_dimensions[PERILS_KEY_ROW].hidden = True
-    sheet.row_dimensions[PERILS_KEY_ROW + 2].height = 75
+    sheet.row_dimensions[PERILS_KEY_ROW + 2].height = 90
 
     input_keys = [key for key, *_r, spec in columns if key != CHECK_KEY and (spec is None or spec.kind != "computed")]
     for offset in range(n_rows):
@@ -336,6 +449,8 @@ def _build_perils_sheet(sheet, perils, list_ranges):
             validation = _validation(spec, list_ranges)
             validation.add(f"{letters[key]}{first}:{letters[key]}{last}")
             sheet.add_data_validation(validation)
+    _status_colours(sheet, f"{check}{first}:{check}{last}", f"{check}{first}")
+    _status_colours(sheet, "A3", "A3")
     sheet.freeze_panes = f"B{PERILS_FIRST_ROW}"
 
 
@@ -346,13 +461,15 @@ def build_parameters_workbook(path, run_values=None, perils=None):
     perils    : list of {key: value} rows of the Perils sheet, "folder" included.
     """
     workbook = Workbook()
-    run_sheet = workbook.active
-    run_sheet.title = RUN_SHEET
+    readme_sheet = workbook.active
+    readme_sheet.title = README_SHEET
+    _build_readme_sheet(readme_sheet)
+    run_sheet = workbook.create_sheet(RUN_SHEET)
     perils_sheet = workbook.create_sheet(PERILS_SHEET)
     list_ranges = _write_lists(workbook)
     _build_run_sheet(run_sheet, run_values or {}, list_ranges)
     _build_perils_sheet(perils_sheet, list(perils or []), list_ranges)
-    workbook.active = 1 if perils else 0
+    workbook.active = 2 if perils else 0     # a filled workbook opens on Perils, the template on Read me
     workbook.calculation.fullCalcOnLoad = True
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     workbook.save(path)

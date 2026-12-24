@@ -1,4 +1,4 @@
-"""Excel result report of one peril: <peril>/result_report.xlsx.
+"""Excel result report of one peril: details/<peril>/result_report.xlsx.
 
 Two sheets, in the style of the group's nuclear result report, and a third with a previous year:
   * Report: one page to read: header band, executive summary (STEC, AEP / OEP 200, mean
@@ -6,8 +6,10 @@ Two sheets, in the style of the group's nuclear result report, and a third with 
     periods of the R Result Report with its chart, inputs, calibration, backtests, checks;
   * Data: the detailed tables (AEP / OEP of every column, full simulation and catfile;
     downsizing backtest; fitted laws; custom tables);
-  * YoY (when a previous year is set): waterfall of the total STEC from N-1 to N, figures of
-    every step, STEC of every LoB by step, what changed.
+  * YoY (when a previous year is set): waterfall from N-1 to N of the line of business (or Total) and
+    the figure (STEC, mean, AEP 200, OEP 200) chosen in two drop-down cells, figures of the total
+    at every step, STEC of every LoB by step, what changed;
+  * YoY data: the figures of every step and column, source of the waterfall.
 
 Amounts of the Report sheet are in millions of the peril currency, as in the R and nuclear
 reports; the Data sheet keeps full amounts.
@@ -19,6 +21,7 @@ from openpyxl import Workbook
 from openpyxl.chart import BarChart, Reference, ScatterChart, Series
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.datavalidation import DataValidation
 
 from multiline.simulation.losses import TOTAL
 
@@ -191,10 +194,10 @@ def _report_sheet(ws, report):
                 f"variance {frequency.get('variance', 0):g}")
     sheet.row += 1
     sheet.title(f"Lines of business ({currency})")
-    sheet.table(["LoB", "Law", "Threshold", "RP1", "Loss RP1", "RP2", "Loss RP2", "PML", "Miss factor"],
+    sheet.table(["LoB", "Law", "Threshold", "RP1", "Loss RP1", "RP2", "Loss RP2", "PML", "Miss factor", "LoB frequency"],
                 [[lob["name"], lob["law"], lob["threshold"], lob["rp1"], lob["loss1"], lob["rp2"], lob["loss2"],
-                  lob["pml"], lob["miss_factor"]] for lob in report["lob_inputs"]],
-                [None, None, AMOUNT, "0.##", AMOUNT, "0.##", AMOUNT, AMOUNT, RATIO])
+                  lob["pml"], lob["miss_factor"], lob["frequency"]] for lob in report["lob_inputs"]],
+                [None, None, AMOUNT, "0.##", AMOUNT, "0.##", AMOUNT, AMOUNT, RATIO, "0.00000"])
     correlation = report["correlation"]
     sheet.title("Correlation between LoBs (input; simulated in brackets)")
     simulated = correlation.get("simulated")
@@ -204,7 +207,7 @@ def _report_sheet(ws, report):
                  for i, (name, row) in enumerate(zip(correlation["names"], correlation["input"]))])
 
     sheet.band("CALIBRATION")
-    sheet.title("Severity law used for each LoB (ReMetrica parameters)")
+    sheet.title("Severity law used for each LoB (parameters)")
     laws = sorted({fit["law"] for lob in report["lobs"] for fit in lob["fits"]})
     rows = []
     for lob in report["lobs"]:
@@ -239,8 +242,8 @@ def _data_sheet(ws, report):
     sheet = _Sheet(ws)
     sheet.row = 1
     columns = report["columns"]
-    sheet.title("AEP and OEP (catfile and full simulation) at about 200 return periods from 1 to 2,000; every "
-                "return period is in backtests/aep_oep_catfile.csv and aep_oep_full_size.csv")
+    sheet.title("AEP and OEP (catfile and full simulation) at about 130 return periods from 1 to 2,000, as in "
+                "details/curves.csv")
     header = ["Return period"] + [f"{curve} {kind} {column}" for column in columns
                                   for curve in ("AEP", "OEP") for kind in ("catfile", "full")]
     rps = report["chart_return_periods"]
@@ -277,28 +280,44 @@ def _data_sheet(ws, report):
 INCREASE_COLOR = "F47230"   # waterfall: an increase of the STEC (categorical slot 2 of the HTML report)
 DECREASE_COLOR = "257DE0"   # a decrease (categorical slot 1 of the HTML report)
 YOY_SHEET = "YoY"
+YOY_DATA_SHEET = "YoY data"
+YOY_FIGURES = (("stec", "STEC"), ("mean", "Mean annual loss"), ("aep_200", "AEP 200"), ("oep_200", "OEP 200"))
+SELECT_FILL = PatternFill("solid", fgColor="FFF2CC")       # cell to choose in (yellow, as parameters.xlsx)
 
 
-def waterfall_rows(bars):
-    """[label, value, base, increase, decrease, total] of the stacked waterfall (invisible base)."""
-    rows = []
-    for bar in bars:
-        label = bar["label"] if bar["kind"] == "total" else f"{bar['step']} {bar['label']}"
-        if bar["kind"] == "total":
-            rows.append([label, bar["value"], 0.0, 0.0, 0.0, bar["value"]])
-        else:
-            rows.append([label, bar["value"], min(bar["start"], bar["end"]), max(bar["value"], 0.0),
-                         max(-bar["value"], 0.0), 0.0])
-    return rows
+def _yoy_data_sheet(ws, yoy, unit):
+    """Figures of every step and column, one block per figure, in millions. Returns ({figure: absolute range of
+    its values}, absolute range of the column names)."""
+    ws.sheet_view.showGridLines = False
+    ws.column_dimensions["A"].width = 2
+    ws.column_dimensions[get_column_letter(FIRST_COLUMN)].width = 8
+    ws.column_dimensions[get_column_letter(FIRST_COLUMN + 1)].width = 18
+    columns, steps = yoy["columns"], yoy["steps"]
+    for offset in range(len(columns)):
+        ws.column_dimensions[get_column_letter(FIRST_COLUMN + 2 + offset)].width = 16
+    sheet = _Sheet(ws)
+    sheet.band(f"FIGURES OF EVERY STEP AND COLUMN ({unit}): source of the waterfall of sheet {YOY_SHEET}")
+    first, last = get_column_letter(FIRST_COLUMN + 2), get_column_letter(FIRST_COLUMN + 1 + len(columns))
+    ranges, header = {}, None
+    for key, name in YOY_FIGURES:
+        sheet.title(name)
+        start = sheet.table(["Step", "Name"] + ["Total" if c == TOTAL else c for c in columns],
+                            [[step["id"], step["name"]] + [_millions(step["figures"].get(c, {}).get(key)) for c in columns]
+                             for step in steps],
+                            [None, None] + [MILLIONS] * len(columns))
+        ranges[key] = f"'{YOY_DATA_SHEET}'!${first}${start}:${last}${start + len(steps) - 1}"
+        header = header or f"'{YOY_DATA_SHEET}'!${first}${start - 1}:${last}${start - 1}"
+    sheet.note("A LoB absent at a step (removed at step 1, added at step 9) has no figure: 0 in the waterfall.")
+    return ranges, header
 
 
-def _waterfall_chart(ws, first_row, rows, anchor, unit):
+def _waterfall_chart(ws, first_row, rows, anchor, title):
     chart = BarChart()
     chart.type = "col"
     chart.grouping = "stacked"
     chart.overlap = 100
     chart.gapWidth = 60
-    chart.title = f"Total STEC, N-1 to N ({unit})"
+    chart.title = title
     chart.legend = None
     chart.y_axis.majorGridlines = None
     chart.height, chart.width = 10, 20
@@ -314,7 +333,28 @@ def _waterfall_chart(ws, first_row, rows, anchor, unit):
     ws.add_chart(chart, anchor)
 
 
-def _yoy_sheet(ws, report):
+def _selector(ws, row, label, value, choices):
+    """Label and drop-down cell (yellow) at row; returns the absolute reference of the cell."""
+    ws.cell(row=row, column=FIRST_COLUMN, value=label).font = Font(bold=True)
+    cell = ws.cell(row=row, column=FIRST_COLUMN + 1, value=value)
+    cell.fill, cell.font = SELECT_FILL, Font(bold=True)
+    validation = DataValidation(type="list", formula1=choices, allow_blank=False, showErrorMessage=True,
+                                errorTitle="Invalid value", error="Choose a value from the drop-down list.")
+    validation.add(cell)
+    ws.add_data_validation(validation)
+    return f"${get_column_letter(FIRST_COLUMN + 1)}${row}"
+
+
+def _figure_formula(ranges, header, column_cell, figure_cell, index):
+    """Excel formula of the chosen figure of the chosen column at the step of the given index in sheet YoY data
+    (0 when the column has no figure at that step)."""
+    figures = ",".join(f'"{name}"' for _, name in YOY_FIGURES)
+    blocks = ",".join(ranges[key] for key, _ in YOY_FIGURES)
+    return (f"=IFERROR(INDEX(CHOOSE(MATCH({figure_cell},{{{figures}}},0),{blocks}),{index + 1},"
+            f"MATCH({column_cell},{header},0)),0)")
+
+
+def _yoy_sheet(ws, report, data_ranges):
     yoy = report["yoy"]
     ws.sheet_view.showGridLines = False
     ws.column_dimensions["A"].width = 2
@@ -326,13 +366,39 @@ def _yoy_sheet(ws, report):
     sheet.band(f"YEAR-ON-YEAR ANALYSIS - previous year {yoy.get('previous') or 'not matched'} to N")
     steps = yoy["steps"]
     if not steps:
-        sheet.note("No year-on-year analysis for this peril: see the problems below and input_checks.csv.")
+        sheet.note("No year-on-year analysis for this peril: see the problems below and logs/input_checks.csv.")
     else:
-        sheet.title(f"Waterfall of the total STEC ({unit})")
-        rows = waterfall_rows(yoy["waterfall"])
-        first = sheet.table(["Step", "Effect or figure", "Base", "Increase", "Decrease", "Total"],
-                            [[row[0]] + [_millions(v) for v in row[1:]] for row in rows], [None] + [MILLIONS] * 5)
-        _waterfall_chart(ws, first, len(rows), f"{get_column_letter(FIRST_COLUMN + 7)}{first - 2}", unit)
+        ranges, header = data_ranges
+        column_cell = _selector(ws, sheet.row, "Line of business", "Total", f"={header}")
+        figure_cell = _selector(ws, sheet.row + 1, "Figure", "STEC",
+                                '"' + ",".join(name for _, name in YOY_FIGURES) + '"')
+        sheet.row += 2
+        sheet.note("Choose the line of business (or Total) and the figure in the drop-down lists of the yellow cells: the waterfall follows "
+                   f"(figures of every step and column: sheet {YOY_DATA_SHEET}).")
+        sheet.row += 1
+        sheet.title(f"Waterfall from N-1 to N of the chosen line of business and figure ({unit})")
+        bars = yoy["waterfall"]
+        names = ["label", "effect", "base", "increase", "decrease", "total", "figure"]
+        col = {name: get_column_letter(FIRST_COLUMN + offset) for offset, name in enumerate(names)}
+        first = sheet.table(["Step", "Effect or figure", "Base", "Increase", "Decrease", "Total",
+                             "Figure after the step"],
+                            [[bar["label"] if bar["kind"] == "total" else f"{bar['step']} {bar['label']}"]
+                             for bar in bars])
+        for n, bar in enumerate(bars):
+            r, figure = first + n, f"{col['figure']}{first + n}"
+            # bar n shows step n (the last bar, N, repeats the last step)
+            cells = {"figure": _figure_formula(ranges, header, column_cell, figure_cell, min(n, len(steps) - 1))}
+            if bar["kind"] == "total":
+                cells.update(effect=f"={figure}", base=0, increase=0, decrease=0, total=f"={figure}")
+            else:
+                previous = f"{col['figure']}{r - 1}"
+                cells.update(effect=f"={figure}-{previous}", base=f"=MIN({previous},{figure})",
+                             increase=f"=MAX({col['effect']}{r},0)", decrease=f"=MAX(-{col['effect']}{r},0)", total=0)
+            for key, content in cells.items():
+                cell = ws[f"{col[key]}{r}"]
+                cell.value, cell.number_format = content, MILLIONS
+        _waterfall_chart(ws, first, len(bars), f"{get_column_letter(FIRST_COLUMN + 8)}{first - 2}",
+                         f"N-1 to N, chosen line of business and figure ({unit})")
         sheet.row = max(sheet.row, first + 20)
         for text in yoy["notes"]:
             sheet.note(text)
@@ -341,8 +407,8 @@ def _yoy_sheet(ws, report):
 
         sheet.band("STEPS - TOTAL")
         rps = [rp for rp, _ in steps[0]["total_aep"] if rp != 200]
-        header = ["Step", "Name", "Computed", "STEC", "Effect on STEC", "Mean annual loss", "AEP 200", "OEP 200",
-                  "Diversification benefit"] + [f"AEP {rp}" for rp in rps]
+        header_row = ["Step", "Name", "Computed", "STEC", "Effect on STEC", "Mean annual loss", "AEP 200", "OEP 200",
+                      "Diversification benefit"] + [f"AEP {rp}" for rp in rps]
         table, before = [], None
         for step in steps:
             total = step["figures"].get(TOTAL, {})
@@ -353,7 +419,7 @@ def _yoy_sheet(ws, report):
                           _millions(total.get("oep_200")), _millions(step["diversification"])]
                          + [_millions(aep.get(rp)) for rp in rps])
             before = total.get("stec", 0.0)
-        sheet.table(header, table, [None, None, None] + [MILLIONS] * (len(header) - 3))
+        sheet.table(header_row, table, [None, None, None] + [MILLIONS] * (len(header_row) - 3))
 
         sheet.band("STEC BY LOB AND STEP")
         columns = yoy["columns"]
@@ -365,10 +431,10 @@ def _yoy_sheet(ws, report):
         sheet.note("A LoB absent at a step (removed at step 1, added at step 9) has no figure.")
 
         sheet.band("WHAT CHANGED")
-        changes = [[step["id"], change["lob"] or "(peril)", change["item"], change["previous"], change["current"],
-                    change["note"]] for step in steps for change in step["changes"]]
+        changes = [[step["id"], change["lob"] or "(peril)", change["item"], change["previous"], change["current"]]
+                   for step in steps for change in step["changes"]]
         if changes:
-            sheet.table(["Step", "LoB", "Item", "N-1", "N", "Note"], changes)
+            sheet.table(["Step", "LoB", "Item", "N-1", "N"], changes)
         else:
             sheet.note("No input changed: N-1 and N have the same inputs.")
     if yoy["issues"]:
@@ -378,13 +444,19 @@ def _yoy_sheet(ws, report):
 
 
 def write_excel_report(path, report):
-    """Write <peril>/result_report.xlsx for a downsized peril."""
+    """Write details/<peril>/result_report.xlsx for a downsized peril."""
     workbook = Workbook()
     _report_sheet(workbook.active, report)
     workbook.active.title = "Report"
     _data_sheet(workbook.create_sheet("Data"), report)
     if report.get("yoy") is not None:
-        _yoy_sheet(workbook.create_sheet(YOY_SHEET), report)
+        yoy_sheet = workbook.create_sheet(YOY_SHEET)
+        data = None
+        if report["yoy"]["steps"]:
+            data = _yoy_data_sheet(workbook.create_sheet(YOY_DATA_SHEET), report["yoy"],
+                                   f"millions {report['inputs']['currency_code']}")
+        _yoy_sheet(yoy_sheet, report, data)
+    workbook.calculation.fullCalcOnLoad = True      # the YoY waterfall is made of formulas
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     workbook.save(path)
