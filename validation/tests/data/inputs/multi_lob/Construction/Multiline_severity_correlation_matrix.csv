@@ -1,6 +1,0 @@
-;Property_Commercial;Engineering_CAR;Liability_General;WorkersComp;Liability_Professional
-Property_Commercial;1;0,75;0,75;0,75;0,75
-Engineering_CAR;0,75;1;0,75;0,75;0,75
-Liability_General;0,75;0,75;1;0,75;0,75
-WorkersComp;0,75;0,75;0,75;1;0,75
-Liability_Professional;0,75;0,75;0,75;0,75;1

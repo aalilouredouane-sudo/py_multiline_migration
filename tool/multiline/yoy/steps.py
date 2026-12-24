@@ -448,7 +448,7 @@ def run_yoy(previous, current, previous_settings, current_settings, current_catf
     current_catfile: catfile of the N run (step 9 = the N run itself); step 9 computed when not given.
     Problems go to log (IssueLog); raises YoyError when the analysis cannot be done.
     order: order of the steps; another order than STEPS (steps 2 to 8 permuted) serves only the
-    one-off study of the order effect (validation/studies/study_yoy_order.py), never the run.
+    one-off study of the order effect (validation/studies/study_yoy_order.py, validation archive), never the run.
     """
     ids = [step.id for step in order]
     if ids[:3] != ["0b", "0c", "1"] or ids[-1] != "9" or sorted(ids) != sorted(step.id for step in STEPS):

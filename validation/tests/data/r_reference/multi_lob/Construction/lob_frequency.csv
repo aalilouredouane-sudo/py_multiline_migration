@@ -1,6 +1,0 @@
-"lob","distribution","miss_factor","parameter","value"
-"Property_Commercial","Poisson",0,"mean",0.05
-"Engineering_CAR","Poisson",0,"mean",0.05
-"Liability_General","Poisson",0.5,"mean",0.025
-"WorkersComp","Poisson",0.5,"mean",0.025
-"Liability_Professional","Poisson",0.25,"mean",0.0375

@@ -242,6 +242,10 @@ Implemented in phase Y4 (`multiline/reporting/yoy_tables.py`):
 
 ## 8. Validation (phase Y5, done on 2026-12-23)
 
+The scripts, tests and results cited in this section are in the validation archive (GitHub Release `validation-2026-12-23` of the repository): the paths `validation/...`
+and `tests/...` are those of its `validation/` folder; the reports cited under
+`o_py_multiline_migration/` are in its `results/` folder (the raw runs are not kept).
+
 **Unit tests on constructed cases** (YOY-009 to YOY-026): one input changed at a time, its
 effect at its step and only there; invalid mixes; common random numbers; step 9 = N; outputs.
 

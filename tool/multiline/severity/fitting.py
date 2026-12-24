@@ -16,7 +16,7 @@ R sources (02_functions/): 2-fit_scenarios.R (driver), 2-fit_scenarios_poisson.R
 2-fit_scenarios_negbin.R, 2-fit_custom.R. The fitting functions below are line-by-line
 ports, including the starting points, the stopping rules and the Nelder-Mead of R's
 optim() (multiline/severity/optimizer.py), so that Python finds the same parameters as R. Each
-function names its R counterpart. Differences with R (validation/docs/r_bugs.md):
+function names its R counterpart. Differences with R (validation/docs/r_bugs.md, validation archive):
 
     * BUG-005: the Negative Binomial GPD fallback started Nelder-Mead from a 3-value
       vector (a dummy third parameter); the 2-value start of the Poisson case is used.

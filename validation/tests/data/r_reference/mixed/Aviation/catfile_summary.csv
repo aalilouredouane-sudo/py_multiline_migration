@@ -1,4 +1,0 @@
-catfile_name,lob,event_rows,distinct_years,loss_sum,loss_max,nonzero_events
-2027_BEL_NonUS_AV_XX_EUR_BEL.csv,Aviation_Hull,2491,2436,27064846150.23415,150000000.0,2491
-2027_BEL_NonUS_AV_XX_EUR_BEL.csv,Aviation_Liability,2491,2436,26516982065.24228,200000000.0,2491
-2027_BEL_NonUS_AV_XX_EUR_BEL.csv,Property_Ground,2491,2436,6269554133.871024,21062350.8943172,1264

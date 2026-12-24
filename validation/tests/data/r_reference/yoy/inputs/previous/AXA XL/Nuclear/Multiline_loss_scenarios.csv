@@ -1,4 +1,0 @@
-LoBName,Threshold,RP1,Loss_RP1,RP2,Loss_RP2,Limit
-Nuclear_Business_Interruption_Corporate,350000.0,150.0,1500000.0,750.0,8900000.0,23000000.0
-Nuclear_Business_Interruption_Large_Risks,370000.0,150.0,1100000.0,1000.0,2900000.0,8900000.0
-Nuclear_Business_Interruption_Corporate_Previous,350000.0,150.0,1500000.0,750.0,8900000.0,23000000.0

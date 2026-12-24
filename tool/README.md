@@ -106,7 +106,7 @@ inputs/
 - **Several entities**: one input folder can hold the perils of several entities, with
   one `parameters.xlsx` for the whole run: one row of the Perils sheet per entity x peril,
   each with its own entity, zone, currency and frequency, e.g. folders
-  `AXA France/Marine` and `AXA UK/Marine` (see `validation/generators/generate_sample_inputs.py`). An
+  `AXA France/Marine` and `AXA UK/Marine` (see `templates/example_inputs`). An
   entity can also keep its own input folder and `parameters.xlsx` and run alone. The
   report of a run with several entities groups the perils by entity.
 - **Input folder of the R tool**: not read by the tool. Convert it once to the current format
@@ -255,7 +255,8 @@ count, sum, min, max; per text column: a hash of its values) with
 `tests/data/expected_fingerprints.csv`, numbers within a relative 1e-9. When a change of the
 results is intended and explained, freeze the new results with
 `python tests/test_regression.py --update` and commit the new file with the change. The full
-validation of the migration (tests against the R tool, evidence by phase) is archived separately.
+validation of the migration (tests against the R tool, evidence by phase) is in
+the validation archive (GitHub Release `validation-2026-12-23` of the repository).
 
 ### Frequency and severity of a fitted LoB
 
@@ -285,6 +286,8 @@ In the year-on-year analysis, this is why the frequency step (step 2) of a peril
 is usually small (docs/yoy.md).
 
 ## Code description
+
+The paths `validation/...` cited below are those of the validation archive (GitHub Release `validation-2026-12-23` of the repository).
 
 One sub-package per step of the calibration (`inputs`, `frequency`, `severity`, `simulation`,
 `downsizing`, `reporting`), `yoy` for the year-on-year analysis and `common` for what every step
@@ -341,7 +344,7 @@ parameters.
 `laws.py`: Severity laws as small immutable classes with vectorised `cdf`, `survival`, `quantile`,
 `mean`, `variance`, `upper_bound`, and their parameters in the R and ReMetrica
 conventions. Checked value by value against the R functions and against scipy.stats;
-the R bugs fixed on the way are listed in [validation/docs/r_bugs.md](../validation/docs/r_bugs.md).
+the R bugs fixed on the way are listed in `validation/docs/r_bugs.md` of the validation archive.
 
 `oep.py`: Loss at a return period, `F⁻¹(G⁻¹(1 − 1/RP))` capped by the PML, and return period of a
 loss, `1 / (1 − G(F(x)))`, with `G` the generating function of the LoB frequency.
