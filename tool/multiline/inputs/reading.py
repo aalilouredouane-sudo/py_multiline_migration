@@ -10,6 +10,11 @@ Input folder layout:
         ├── Multiline_loss_scenarios.csv + Distributions_LoB.csv   (scenario LoBs)
         └── Multiline_loss_custom.csv                               (custom LoBs)
 
+In a decision helper run (decision_helper=True), Distributions_LoB.csv is optional: the law of each
+scenario LoB is the default law of the decision helper (multiline.decision.analysis), the laws of the
+file, when it exists, are kept apart as the current choice of the entity (PerilInputs.current_laws) and
+a problem of the file is a warning, not an error (the file is what the decision helper helps to fill).
+
 Only the current format is read. An input folder of the R tool (one
 user_choice/user_choice_parameters.xlsx per peril) is converted once with convert_r_inputs.py
 (multiline.inputs.legacy).
@@ -68,6 +73,7 @@ class RawPeril:
     laws: dict = None                                    # LoB -> raw law name
     custom_percentiles: np.ndarray = None
     custom_losses: dict = None                           # LoB -> np.ndarray
+    current_laws: dict = None                            # decision helper: LoB -> law of Distributions_LoB.csv
     csv_formats: dict = field(default_factory=dict)      # file name -> detected CsvFormat
 
 
@@ -413,8 +419,8 @@ def read_scenarios(raw_peril, log):
         raw_peril.scenarios[lob] = numbers  # may hold None for invalid cells
 
 
-def read_distributions(raw_peril, log):
-    loaded = _read_table(raw_peril, DISTRIBUTIONS_FILE, log, required=raw_peril.scenarios is not None)
+def read_distributions(raw_peril, log, required=True):
+    loaded = _read_table(raw_peril, DISTRIBUTIONS_FILE, log, required=required and raw_peril.scenarios is not None)
     if loaded is None:
         return
     table, _ = loaded
@@ -456,14 +462,45 @@ def read_custom(raw_peril, log):
         raw_peril.custom_losses[lob.strip()] = column_values(lob)  # None if a cell is invalid
 
 
-def read_raw_peril(peril_dir, name, peril_row, log):
+def read_current_laws(raw_peril, log, default_law):
+    """Decision helper: Distributions_LoB.csv read as the current choice of the entity (optional, its
+    problems are warnings); every scenario LoB gets default_law for the calibration."""
+    file_log = IssueLog()
+    read_distributions(raw_peril, file_log, required=False)
+    for issue in file_log.issues:
+        log.warning(issue.code, f"{issue.message} (current laws not shown)" if issue.severity == "ERROR"
+                    else issue.message, issue.file, issue.location, issue.hint)
+    current = {}
+    for lob in sorted(raw_peril.scenarios or ()):
+        name = (raw_peril.laws or {}).get(lob)
+        law = parse_severity_law(name)
+        if name is not None and (law is None or law is SeverityLaw.CUSTOM):
+            log.warning("DH-CURRENT-LAW", f"unknown severity law '{name}'", DISTRIBUTIONS_FILE, lob,
+                        hint="allowed: Lognormal, Weibull, Generalized Pareto, Pareto Right Truncated")
+            law = None
+        current[lob] = law
+    if raw_peril.laws is not None:
+        missing = [lob for lob in sorted(raw_peril.scenarios or ()) if lob not in raw_peril.laws]
+        if missing:
+            log.warning("DH-CURRENT-LAW", f"LoB(s) without a law: {', '.join(missing)}", DISTRIBUTIONS_FILE,
+                        hint="the decision helper proposes one")
+    raw_peril.current_laws = current if raw_peril.laws is not None else None
+    raw_peril.laws = None if raw_peril.scenarios is None else {lob: default_law.value for lob in raw_peril.scenarios}
+
+
+def read_raw_peril(peril_dir, name, peril_row, log, default_law=None):
+    """Read every input file of a peril. default_law (decision helper run): Distributions_LoB.csv is
+    optional and every scenario LoB is calibrated with default_law (read_current_laws)."""
     peril_dir = Path(peril_dir)
     raw_peril = RawPeril(name=name, folder=peril_dir)
     read_peril_parameters(raw_peril, peril_row, log)
     read_miss_factors(raw_peril, log)
     read_correlation(raw_peril, log)
     read_scenarios(raw_peril, log)
-    read_distributions(raw_peril, log)
+    if default_law is None:
+        read_distributions(raw_peril, log)
+    else:
+        read_current_laws(raw_peril, log, default_law)
     read_custom(raw_peril, log)
     if raw_peril.scenarios is None and raw_peril.custom_losses is None and not log.codes("CHK-FILE-FORMAT"):
         if not (peril_dir / SCENARIOS_FILE).is_file() and not (peril_dir / CUSTOM_FILE).is_file():
@@ -522,6 +559,7 @@ def assemble_peril(raw_peril):
         lobs=lobs,
         correlation=correlation,
         input_order=[str(name) for name in raw_peril.correlation.columns],
+        current_laws=raw_peril.current_laws,
     )
 
 
@@ -538,9 +576,9 @@ def peril_name(peril_dir, inputs_dir):
     return (Path(inputs_dir).resolve().name or "peril") if folder == "." else folder
 
 
-def _load_peril(peril_dir, name, peril_row):
+def _load_peril(peril_dir, name, peril_row, default_law=None):
     log = IssueLog()
-    raw_peril = read_raw_peril(peril_dir, name, peril_row, log)
+    raw_peril = read_raw_peril(peril_dir, name, peril_row, log, default_law)
     check_peril(raw_peril, log)  # runs on whatever could be read, to report every problem at once
     if log.has_errors:
         return None, log
@@ -581,11 +619,12 @@ def check_listed_folders(inputs_dir, peril_dirs, workbook, log):
         log.error("CHK-PERIL-FOLDER", message, PERILS_SHEET_LABEL, f"row {row}", hint)
 
 
-def load_perils(inputs_dir, peril_dirs, settings, workbook, run_log):
+def load_perils(inputs_dir, peril_dirs, settings, workbook, run_log, default_law=None):
     """Read and check every peril, then run the cross-peril checks.
 
     Returns {peril name: (PerilInputs or None, IssueLog)}, the name being the folder
     path relative to inputs_dir. Problems of the Perils sheet itself go to run_log.
+    default_law: decision helper run (see read_raw_peril).
     """
     check_listed_folders(inputs_dir, peril_dirs, workbook, run_log)
     perils = {}
@@ -594,7 +633,7 @@ def load_perils(inputs_dir, peril_dirs, settings, workbook, run_log):
         name = peril_name(peril_dir, inputs_dir)
         if name in perils:          # input folder named like one of its peril sub-folders
             name = folder
-        perils[name] = _load_peril(peril_dir, name, workbook.peril_rows.get(folder_key(folder)))
+        perils[name] = _load_peril(peril_dir, name, workbook.peril_rows.get(folder_key(folder)), default_law)
     check_run_inputs(settings, perils)
     return perils
 

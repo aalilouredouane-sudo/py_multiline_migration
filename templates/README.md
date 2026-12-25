@@ -30,6 +30,9 @@ templates/
    LoB, and `LoB_mapping_previous_year.csv` when no LoB was renamed.
 3. Fill the sheet Run of `parameters.xlsx`, then one row of the sheet Perils per peril
    folder, until both statuses show ✔.
+4. To choose the law of each scenario LoB in `Distributions_LoB.csv`, run the decision helper
+   (`python main.py path\to\inputs --mode decision-helper`, see `tool/docs/decision_helper.md`):
+   it proposes a law for every LoB and writes a `Distributions_LoB.csv` ready to copy.
 
 The CSV files may use `,` or `;` as separator and `.` or `,` as decimal mark: the tool
 detects the format of each file.

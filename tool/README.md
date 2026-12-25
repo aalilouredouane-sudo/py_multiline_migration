@@ -12,15 +12,17 @@ from the input folder (templates in [../templates](../templates)).
 
 ```
 tool/
-├── main.py                  # entry point: python main.py [path/to/inputs]
+├── main.py                  # entry point: python main.py [path/to/inputs] [--mode decision-helper]
 ├── run_multiline.bat        # optional Windows launcher (double-click, or drop an input folder on it)
 ├── convert_r_inputs.py      # converts the last input folder of the R tool, once (transition year)
 ├── requirements.txt
 ├── docs/
 │   ├── yoy.md               # year-on-year analysis: steps, method, outputs
+│   ├── decision_helper.md   # decision helper: which severity law for each LoB, method and study
 │   └── limitations.md       # known limitations of the model (shown in the report)
 ├── tests/
 │   ├── test_regression.py   # non-regression test: a previous year and an N run give the frozen results
+│   ├── test_decision_helper.py # decision helper: laws, flags, outputs, run without Distributions_LoB.csv
 │   └── data/                # its inputs (previous/, current/) and expected_fingerprints.csv
 └── multiline/               # model package, one sub-package per step of the calibration
     ├── run/                 # run of the model
@@ -59,13 +61,17 @@ tool/
     │   ├── summary.py       #   summary.xlsx
     │   ├── content.py       #   content of the reports (one plain dictionary per peril)
     │   ├── html.py          #   report.html (self-contained, interactive charts)
-    │   ├── assets/          #   page, style sheet and script of report.html
+    │   ├── assets/          #   page, style sheet and scripts (common.js shared, report.js, decision_helper.js)
     │   ├── excel.py         #   result_report.xlsx of each peril
     │   ├── yoy_tables.py    #   year-on-year tables, waterfall, report content
     │   └── reports.py       #   writing of every report of the run
-    └── yoy/                 # year-on-year analysis (docs/yoy.md)
-        ├── previous_year.py #   inputs of the previous year
-        └── steps.py         #   step engine (steps 0a to 9)
+    ├── yoy/                 # year-on-year analysis (docs/yoy.md)
+    │   ├── previous_year.py #   inputs of the previous year
+    │   └── steps.py         #   step engine (steps 0a to 9)
+    └── decision/            # decision helper (docs/decision_helper.md)
+        ├── analysis.py      #   what each law implies, spread, flags, law proposed
+        ├── outputs.py       #   page, workbook, tables, proposed Distributions_LoB.csv
+        └── run.py           #   the decision helper run (no simulation)
 ```
 
 ### Input folder
@@ -199,6 +205,17 @@ run; they are listed in `input_checks.csv` (previous year perils as `previous ye
 
 The run ends with the list of the year-on-year errors and their reasons.
 
+A decision helper run (`--mode decision-helper`) adds its flags, warnings located on the LoB
+([docs/decision_helper.md](docs/decision_helper.md) section 6):
+
+| Code | Flag |
+|---|---|
+| `DH-LAW-MATTERS` | the Lognormal, Weibull and GPD differ by more than 10 % at RP 200: the choice of law changes the result |
+| `DH-GPD-HEAVY`, `DH-GPD-BOUNDED` | the GPD through the scenarios has an infinite mean (ξ ≥ 1) or ends below the PML (ξ < 0): review the scenarios |
+| `DH-PML-REACHED` | the proposed law or the current law reaches the PML at or before RP 200 |
+| `DH-NO-PROPOSAL` | the Lognormal does not reproduce the scenarios: no law proposed |
+| `DH-CURRENT-LAW` | `Distributions_LoB.csv` has an unknown law or misses a LoB (in this run its problems are warnings) |
+
 Each calibrated peril is then simulated; the log shows, per LoB and scenario return
 period, the simulated loss, the scenario and the 95 % Monte Carlo band:
 
@@ -214,6 +231,11 @@ period, the simulated loss, the scenario and the 95 % Monte Carlo band:
 2. Prepare the input folder: one folder per peril with its CSV files, and
    `templates/parameters.xlsx` (folder `templates` next to `tool`) copied to the root. Fill its Run sheet and one row of the
    Perils sheet per peril folder, until both statuses show ✔.
+   To choose the severity law of each scenario LoB (`Distributions_LoB.csv`), run the decision
+   helper first: `python main.py path\to\inputs --mode decision-helper` (no simulation, a few
+   seconds; `Distributions_LoB.csv` optional). It shows what each law implies, flags the LoBs where
+   the choice matters, and writes a proposed `Distributions_LoB.csv` per peril
+   ([docs/decision_helper.md](docs/decision_helper.md)).
 3. Run the tool, either way:
    - from a command prompt in the tool folder: `python main.py path\to\inputs`
      (`py main.py path\to\inputs` on Windows if `python` is not found);
@@ -438,6 +460,10 @@ its values; amounts of the HTML tables in millions, full amounts in `result_repo
 short Excel report of each peril (layout of the AXA nuclear model report, native chart).
 The reports show the figures of the output files; they compute nothing new.
 
+`assets/common.js` holds what the pages share (DOM helpers, number formats, the line chart with
+its tooltip); `template(script)` inlines it before the script of the page (`report.js`, or
+`decision_helper.js` for the decision helper).
+
 `yoy_tables.py`: Year-on-year analysis (docs/yoy.md section 6): gives the rows of `details/yoy.csv`
 and `details/yoy_changes.csv` in the worker of the peril, right after its steps, and builds the content of
 the YoY sheet of `result_report.xlsx`, of the Year-on-year tab of `report.html` and of the YoY
@@ -471,6 +497,21 @@ Each step is measured on its catfile: mean, AEP 200, OEP 200 and STEC of the tot
 LoB, total AEP at RP 5, 10, 20, 50, 100, 200, 500, 1,000 and 2,000, diversification benefit. Run in the worker of the peril after
 its N outputs: the N outputs are the same with or without year-on-year analysis (YOY-025).
 The step table is written in `run.log`.
+
+### `multiline.decision`
+Decision helper ([docs/decision_helper.md](docs/decision_helper.md)), run by
+`python main.py <inputs> --mode decision-helper` (`run(..., mode="decision-helper")`). The inputs
+are read as for the model (`load_perils(..., default_law=...)`: `Distributions_LoB.csv` optional,
+its laws kept as the current choice), then `analysis.py` fits the four laws on every scenario LoB
+(`multiline.severity.fitting.fit_law`) and gives, per law, whether it reproduces the scenarios,
+the mean event loss capped at the PML, the mean annual loss, the exact OEP at the report return
+periods, the return period at which the PML is reached and the GPD shape; per LoB, the spread of
+the three two-parameter laws at RP 200 and 1000, the flags (`DH-*`) and the law proposed
+(`DEFAULT_LAW`, the Lognormal). `outputs.py` writes `decision_helper.html` (same page and style
+as `report.html`), `decision_helper.xlsx`, the two tables of `details/` and the proposed
+`Distributions_LoB.csv` of each peril; `run.py` drives it. No simulation, nothing random: a
+few seconds for a whole input folder. `decision` uses `run` (the writing of `input_checks.csv`);
+`run` imports `decision` only when the mode is asked.
 
 ### Windows robustness
 The entities run the tool on Windows. Run names are made valid folder names, paths longer

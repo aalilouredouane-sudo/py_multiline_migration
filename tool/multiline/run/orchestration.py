@@ -171,13 +171,25 @@ def read_previous_year(settings, perils, inputs_dir, logger):
 UNEXPECTED_ERROR_EXIT_CODE = 2
 
 
-def run(inputs_dir, output_dir=None, workers=None):
+MODEL = "model"
+DECISION_HELPER = "decision-helper"
+MODES = (MODEL, DECISION_HELPER)
+
+
+def run(inputs_dir, output_dir=None, workers=None, mode=MODEL):
     """Run the model on every peril of inputs_dir. Return a process exit code: 0 success,
     1 errors in the inputs or the outputs (reported), 2 unexpected error (details in run.log).
 
     workers: number of perils simulated at once (default: from the processors and the memory); the
-    results do not depend on it."""
+    results do not depend on it.
+    mode: MODEL (calibration, simulation, catfiles, reports) or DECISION_HELPER (which severity law
+    for each scenario LoB: calibration only, multiline.decision)."""
+    if mode not in MODES:
+        raise ValueError(f"unknown mode {mode!r}: {', '.join(MODES)}")
     try:
+        if mode == DECISION_HELPER:
+            from multiline.decision.run import run_decision_helper   # imports this module
+            return run_decision_helper(Path(inputs_dir), output_dir)
         return _run(Path(inputs_dir), output_dir, workers)
     except KeyboardInterrupt:
         get_logger().error("Run interrupted by the user.")

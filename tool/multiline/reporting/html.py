@@ -13,8 +13,9 @@ content is the JSON of multiline.reporting.content, embedded in the page and dra
 script: interactive charts (crosshair and tooltip, also with the keyboard), every value also in
 a table, light and dark mode, a print layout with every tab shown.
 
-The page, its style sheet and its script are in assets/ (report.html, report.css, report.js);
-they are inlined in each report, which stays one file without external resource.
+The page, its style sheet and its script are in assets/ (report.html, report.css, common.js + report.js);
+they are inlined in each report, which stays one file without external resource. The decision helper
+page (multiline.decision.outputs) uses the same page, style sheet and common.js.
 """
 
 import json
@@ -92,8 +93,11 @@ def write_html_report(path, run_report):
     return path
 
 
-def template():
-    """Page of the report (assets/report.html) with its style sheet and script inlined (one file)."""
+def template(script="report.js"):
+    """Page of a report (assets/report.html) with its style sheet and script inlined (one file). The script
+    is assets/common.js (helpers and charts shared by the pages) followed by the script of the page:
+    report.js for the run report, decision_helper.js for the decision helper."""
     def asset(name):
         return (ASSETS_DIR / name).read_text(encoding="utf-8")
-    return asset("report.html").replace("__STYLE__", asset("report.css")).replace("__SCRIPT__", asset("report.js"))
+    return (asset("report.html").replace("__STYLE__", asset("report.css"))
+            .replace("__SCRIPT__", asset("common.js") + asset(script)))

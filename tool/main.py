@@ -6,9 +6,13 @@ Entities never edit this file: every setting is read from the input folder
 Usage:
     python main.py                      uses the "inputs" folder next to this file
     python main.py path/to/inputs       uses the given input folder
+    python main.py path/to/inputs --mode decision-helper
+                                        which severity law for each LoB (no simulation, a few seconds):
+                                        see docs/decision_helper.md
     run_multiline.bat                   Windows: double-click (inputs folder) or drop an input folder on it
 """
 
+import argparse
 import importlib.util
 import subprocess
 import sys
@@ -49,10 +53,18 @@ def ensure_dependencies():
                  "If your company uses a proxy, ask your IT support for the pip proxy settings.")
 
 
-def resolve_inputs_dir(arguments):
-    if len(arguments) > 1:
-        sys.exit("Usage: python main.py [path/to/inputs]")
-    return Path(arguments[0]).expanduser().resolve() if arguments else DEFAULT_INPUTS_DIR
+MODES = ("model", "decision-helper")    # multiline.run.orchestration.MODES (not imported before the checks)
+
+
+def parse_arguments(arguments):
+    parser = argparse.ArgumentParser(prog="python main.py", description="Multiline man-made CAT model.")
+    parser.add_argument("inputs", nargs="?", help='input folder (default: the "inputs" folder next to main.py)')
+    parser.add_argument("--mode", choices=MODES, default="model",
+                        help="model: full run (default); decision-helper: which severity law for each LoB, "
+                             "no simulation")
+    options = parser.parse_args(arguments)
+    options.inputs = Path(options.inputs).expanduser().resolve() if options.inputs else DEFAULT_INPUTS_DIR
+    return options
 
 
 if __name__ == "__main__":
@@ -61,5 +73,6 @@ if __name__ == "__main__":
 
     from multiline.run.orchestration import run
 
-    exit_code = run(resolve_inputs_dir(sys.argv[1:]))
+    options = parse_arguments(sys.argv[1:])
+    exit_code = run(options.inputs, mode=options.mode)
     sys.exit(exit_code)

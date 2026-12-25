@@ -23,6 +23,14 @@
     inputs_snapshot/                   copy of the input folder (traceability, previous year of
                                        the next year-on-year analysis)
 
+Decision helper run (python main.py <inputs> --mode decision-helper), <output>/<run>_decision_helper_<date>/:
+    decision_helper.html               what each severity law implies for each scenario LoB, law proposed
+    decision_helper.xlsx               the same in Excel (sheets Read me, LoBs, Laws)
+    proposed_inputs/<peril>/Distributions_LoB.csv   law proposed for each LoB, to copy into the inputs
+    details/decision_helper_lobs.csv   one row per LoB (current and proposed law, spread, flags)
+    details/decision_helper_laws.csv   one row per LoB and law (mean, OEP at the report return periods...)
+    logs/run.log, logs/input_checks.csv
+
 <peril> is the name of the peril: its folder relative to the input folder (e.g. AXA France/Marine).
 Every table of details/ starts with the columns entity and peril.
 """
@@ -63,3 +71,12 @@ def table_path(output_dir, table):
 def peril_details_dir(output_dir, name):
     """details/<peril>/ of a run folder."""
     return output_dir / DETAILS_DIR / name
+
+
+# Decision helper run
+DECISION_RUN_SUFFIX = "decision_helper"
+DECISION_REPORT_FILE = "decision_helper.html"
+DECISION_EXCEL_FILE = "decision_helper.xlsx"
+DECISION_LOBS_TABLE = "decision_helper_lobs"
+DECISION_LAWS_TABLE = "decision_helper_laws"
+PROPOSED_INPUTS_DIR = "proposed_inputs"
