@@ -8,6 +8,7 @@ year-on-year analysis.
 |---|---|---|
 | [tool/](tool) | the calibration tool: `main.py`, the `multiline` package, its documentation | the entities |
 | [templates/](templates) | the input templates: `parameters.xlsx`, peril files, examples | the entities |
+| [delivery/](delivery) | builds the zips of the packages and of the portable Python delivered with the tool | the model owner |
 
 Start with [tool/README.md](tool/README.md).
 

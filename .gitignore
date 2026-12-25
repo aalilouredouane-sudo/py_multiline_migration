@@ -6,3 +6,7 @@ __pycache__/
 
 # outputs of runs made inside the repository (examples)
 outputs/
+
+# packages and portable Python unzipped in the tool folder (delivery/make_packages.py)
+tool/packages/
+tool/python/

@@ -14,7 +14,7 @@ from the input folder (templates in [../templates](../templates)).
 tool/
 ├── main.py                  # entry point: python main.py <inputs> <outputs> calibration|decision-helper
 ├── convert_r_inputs.py      # converts the last input folder of the R tool, once (transition year)
-├── requirements.txt
+├── requirements.txt         # packages: installed at the first run (from packages/ when present)
 ├── docs/
 │   ├── yoy.md               # year-on-year analysis: steps, method, outputs
 │   ├── decision_helper.md   # decision helper: which severity law for each LoB, method and study
@@ -225,9 +225,24 @@ period, the simulated loss, the scenario and the 95 % Monte Carlo band:
 
 ## User guide
 
-1. Install Python 3.11 or later (Windows: from python.org; the installer also installs the
-   `py` launcher). Missing packages are installed at the first run; if the installation
-   fails (proxy, rights), the message gives the command to type once, or ask your IT support.
+1. Python and its packages (numpy, scipy, pandas, openpyxl), one of three ways:
+   - **Python installed, internet reachable by pip**: nothing to do; the missing packages are
+     installed at the first run.
+   - **Python installed, no internet for pip** (proxy, firewall): unzip
+     `multiline_packages_py3XX.zip` of your Python version (`python --version`: 3.12 → `py312`)
+     in the tool folder, the folder of `main.py`. It creates the folder `packages`; the first run
+     installs the packages from it, without internet. A folder made for another Python version
+     stops the run with the name of the right zip.
+   - **No Python, or no right to install one**: unzip `multiline_portable_python_<version>.zip`
+     in the tool folder. It creates the folder `python`, with Python and the packages already
+     installed; run the tool with `python\python.exe` instead of `python` (step 3). Nothing is
+     installed on the PC.
+
+   To unzip in the tool folder: right-click the zip, *Extract All...*, and choose the tool folder
+   as destination (by default Windows proposes a new folder named after the zip). Python 3.11 or
+   later is needed (from python.org; its installer also installs the `py` launcher). The zips
+   are provided by the model owner with the tool. If the installation still fails, the message
+   gives the command to type once; or ask your IT support.
 2. Prepare the input folder: one folder per peril with its CSV files, and
    `templates/parameters.xlsx` (folder `templates` next to `tool`) copied to the root. Fill its Run sheet and one row of the
    Perils sheet per peril folder, until both statuses show ✔.
@@ -238,7 +253,8 @@ period, the simulated loss, the scenario and the 95 % Monte Carlo band:
    ([docs/decision_helper.md](docs/decision_helper.md)).
 3. Run the tool from a command prompt in the tool folder:
    `python main.py path\to\inputs path\to\outputs calibration`
-   (`py main.py ...` on Windows if `python` is not found). The three arguments are required:
+   (`py main.py ...` on Windows if `python` is not found; `python\python.exe main.py ...` with
+   the portable Python). The three arguments are required:
    the input folder, the output folder, and the type of run (`calibration`: full run;
    `decision-helper`: step 2). Each run writes a new folder `<run name>_<date>_<time>` in the
    output folder, so a run never overwrites another; `python main.py --help` recalls the usage.

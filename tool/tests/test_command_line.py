@@ -11,6 +11,10 @@
             helper on the test inputs: no simulation)
     CLI-06  a parameters.xlsx of an earlier version, with an "Output folder" row in the Run sheet,
             is still read: the row is ignored (the output folder is given in the command)
+    CLI-07  missing packages: installed from the "packages" folder next to main.py without internet
+            (pip --no-index) when it holds wheels, from the internet otherwise
+    CLI-08  a packages folder made for another Python version stops with the name of the right zip,
+            before pip is called
 
 Run from the tool folder:
     python -m unittest discover tests -v
@@ -21,9 +25,10 @@ import shutil
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime
 from pathlib import Path
+from unittest import mock
 
 from openpyxl import load_workbook
 
@@ -108,6 +113,51 @@ class RunFolder(unittest.TestCase):
             self.assertFalse(hasattr(settings, "output_dir"))
         finally:
             shutil.rmtree(work)
+
+
+class Packages(unittest.TestCase):
+    def setUp(self):
+        self.work = Path(tempfile.mkdtemp())
+        self.folder = self.work / "packages"
+        self.folder.mkdir()
+
+    def tearDown(self):
+        shutil.rmtree(self.work)
+
+    def wheel(self, tag):
+        (self.folder / f"numpy-2.5.5-{tag}-{tag}-win_amd64.whl").write_bytes(b"")
+        (self.folder / "openpyxl-3.1.5-py2.py3-none-any.whl").write_bytes(b"")
+
+    def test_cli07_offline_install_from_the_packages_folder(self):
+        self.assertEqual(main.python_tag((3, 12, 1)), "cp312")
+        self.assertEqual(main.offline_wheels(self.work / "absent"), [])
+        self.assertEqual(main.offline_wheels(self.folder), [])
+        online = main.install_command([])
+        self.assertNotIn("--no-index", online)
+        self.assertEqual(online[-2:], ["-r", str(main.PROJECT_DIR / "requirements.txt")])
+        self.wheel(main.python_tag())
+        wheels = main.offline_wheels(self.folder)
+        self.assertEqual(len(wheels), 2)
+        offline = main.install_command(wheels)
+        self.assertIn("--no-index", offline)
+        self.assertEqual(offline[offline.index("--find-links") + 1], str(main.OFFLINE_PACKAGES_DIR))
+        with mock.patch.object(main, "OFFLINE_PACKAGES_DIR", self.folder), \
+                mock.patch.object(main.importlib.util, "find_spec", return_value=None), \
+                mock.patch.object(main.subprocess, "check_call") as check_call, redirect_stdout(io.StringIO()) as out:
+            main.ensure_dependencies()
+        command = check_call.call_args.args[0]
+        self.assertIn("--no-index", command)
+        self.assertIn("packages folder, no internet needed", out.getvalue())
+
+    def test_cli08_packages_of_another_python_version(self):
+        self.wheel("cp39")
+        with mock.patch.object(main, "OFFLINE_PACKAGES_DIR", self.folder), \
+                mock.patch.object(main.importlib.util, "find_spec", return_value=None), \
+                mock.patch.object(main.subprocess, "check_call") as check_call:
+            with self.assertRaises(SystemExit) as stop:
+                main.ensure_dependencies()
+        check_call.assert_not_called()
+        self.assertIn(f"multiline_packages_{main.python_tag().replace('cp', 'py')}.zip", str(stop.exception.code))
 
 
 if __name__ == "__main__":
