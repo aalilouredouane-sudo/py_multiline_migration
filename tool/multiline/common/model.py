@@ -124,7 +124,6 @@ class PerilInputs:
 @dataclass
 class RunSettings:
     run_name: str = "run"
-    output_dir: Path = None              # None -> "outputs" folder next to the inputs
     simulated_years: int = 1_000_000
     catfile_years: int = 50_000
     full_size_catfile: bool = False

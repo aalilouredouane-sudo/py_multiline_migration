@@ -13,7 +13,7 @@ implies. It proposes a law for every LoB and writes a `Distributions_LoB.csv` re
 the inputs.
 
 ```
-python main.py path\to\inputs --mode decision-helper
+python main.py path\to\inputs path\to\outputs decision-helper
 ```
 
 **Default choice rule**, for an entity that does not know how to choose (shown at the top of
@@ -205,9 +205,8 @@ The 10 % threshold of `DH-LAW-MATTERS` is a proposal: about a third of the LoBs 
 | `details/decision_helper_lobs.csv` | entity, peril, lob, type (scenarios / custom), frequency (of the LoB), events_per_exceedance_loss_1, events_per_exceedance_loss_2, current_law, proposed_law, change, spread_rp_200, spread_rp_1000, flags |
 | `details/decision_helper_laws.csv` | entity, peril, lob, law, fitted, reproduces_scenarios, current, proposed, mean_event_loss, mean_annual_loss, pml_return_period, gpd_shape, message, oep_2 … oep_2000 |
 
-The output folder is `<output folder>/<run name>_decision_helper_<date>_<time>`, the output folder
-of the Run sheet of `parameters.xlsx` (by default `outputs` next to the input folder). The
-year-on-year settings are ignored. Exit code: 0 done, 1 a peril or `parameters.xlsx` has errors.
+The run folder is `<outputs>/<run name>_decision_helper_<date>_<time>`, `<outputs>` being the
+output folder given in the command. The year-on-year settings are ignored. Exit code: 0 done, 1 a peril or `parameters.xlsx` has errors.
 
 ## 8. How to use it
 

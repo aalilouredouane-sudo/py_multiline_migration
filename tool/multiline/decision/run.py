@@ -1,9 +1,8 @@
 """Decision helper run: read and check the inputs, fit every law on every scenario LoB, write the outputs.
 
 No simulation: a few seconds for a whole input folder. Same input folder as the model run, with
-Distributions_LoB.csv optional (when present, its laws are shown as the current choice). The output
-folder is <output folder>/<run name>_decision_helper_<date> (output folder of the Run sheet of
-parameters.xlsx, by default "outputs" next to the input folder). The year-on-year settings are ignored.
+Distributions_LoB.csv optional (when present, its laws are shown as the current choice). The run
+folder is <output folder of the command>/<run name>_decision_helper_<date>. The year-on-year settings are ignored.
 """
 
 from datetime import datetime
@@ -19,19 +18,13 @@ from multiline.decision.outputs import (build_content, write_page, write_propose
                                         write_workbook)
 from multiline.inputs.checks import peril_status
 from multiline.inputs.reading import MISS_FACTORS_FILE, find_peril_dirs, load_perils, read_parameters, read_run_settings
-from multiline.run.orchestration import write_issues
+from multiline.run.orchestration import create_output_dir, run_folder, write_issues
 
 
 FLAG_PREFIX = "DH-"     # codes of the flags of the decision helper (multiline.decision.analysis)
 
 
-def decision_output_dir(inputs_dir, settings, now):
-    base = settings.output_dir if settings and settings.output_dir else Path(inputs_dir).parent / "outputs"
-    run_name = settings.run_name if settings else "run"
-    return base / f"{run_name}_{DECISION_RUN_SUFFIX}_{now:%Y%m%d_%H%M%S}"
-
-
-def run_decision_helper(inputs_dir, output_dir=None):
+def run_decision_helper(inputs_dir, outputs_dir=None, run_dir=None):
     """Decision helper on every peril of inputs_dir. Exit code: 0 done, 1 a peril or the run has errors.
     Called by multiline.run.orchestration.run (mode DECISION_HELPER), which handles the unexpected errors."""
     started = datetime.now()
@@ -43,11 +36,8 @@ def run_decision_helper(inputs_dir, output_dir=None):
     run_log = IssueLog()
     workbook = read_parameters(inputs_dir, run_log)
     settings = read_run_settings(inputs_dir, run_log, workbook) if workbook else None
-    output_dir = Path(output_dir) if output_dir else decision_output_dir(inputs_dir, settings, started)
-    try:
-        output_dir.mkdir(parents=True, exist_ok=True)
-    except OSError as error:
-        logger.error(f"Output folder cannot be created: {output_dir} ({error.strerror or error}).")
+    output_dir = run_folder(outputs_dir, run_dir, settings, started, DECISION_RUN_SUFFIX)
+    if not create_output_dir(output_dir, logger):
         return 1
     logger = setup_logging(output_dir / RUN_LOG_FILE)
     logger.info(f"Multiline model v{__version__} - decision helper (severity laws, no simulation)")

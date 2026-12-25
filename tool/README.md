@@ -12,8 +12,7 @@ from the input folder (templates in [../templates](../templates)).
 
 ```
 tool/
-├── main.py                  # entry point: python main.py [path/to/inputs] [--mode decision-helper]
-├── run_multiline.bat        # optional Windows launcher (double-click, or drop an input folder on it)
+├── main.py                  # entry point: python main.py <inputs> <outputs> calibration|decision-helper
 ├── convert_r_inputs.py      # converts the last input folder of the R tool, once (transition year)
 ├── requirements.txt
 ├── docs/
@@ -23,6 +22,7 @@ tool/
 ├── tests/
 │   ├── test_regression.py   # non-regression test: a previous year and an N run give the frozen results
 │   ├── test_decision_helper.py # decision helper: laws, flags, outputs, run without Distributions_LoB.csv
+│   ├── test_command_line.py # command line: arguments, run folder in the output folder
 │   └── data/                # its inputs (previous/, current/) and expected_fingerprints.csv
 └── multiline/               # model package, one sub-package per step of the calibration
     ├── run/                 # run of the model
@@ -146,7 +146,7 @@ always give identical results) and is not a setting.
 
 | Sheet | Section / column | Parameters |
 |---|---|---|
-| Run | Run | run name, output folder (default: `outputs/` next to the inputs) |
+| Run | Run | run name (start of the name of the run folder; the output folder is given in the command) |
 | | Simulation | simulated years (1,000,000), catfile years (50,000; must divide the simulated years) |
 | | Outputs | full-size catfile (output CSV files: always `,` separator and `.` decimal) |
 | | Year-on-year | previous year input folder (empty: no year-on-year analysis); previous year output folder (published figures; empty: found when the input folder is an `inputs_snapshot`) |
@@ -205,7 +205,7 @@ run; they are listed in `input_checks.csv` (previous year perils as `previous ye
 
 The run ends with the list of the year-on-year errors and their reasons.
 
-A decision helper run (`--mode decision-helper`) adds its flags, warnings located on the LoB
+A decision helper run (type `decision-helper`) adds its flags, warnings located on the LoB
 ([docs/decision_helper.md](docs/decision_helper.md) section 6):
 
 | Code | Flag |
@@ -232,15 +232,16 @@ period, the simulated loss, the scenario and the 95 % Monte Carlo band:
    `templates/parameters.xlsx` (folder `templates` next to `tool`) copied to the root. Fill its Run sheet and one row of the
    Perils sheet per peril folder, until both statuses show ✔.
    To choose the severity law of each scenario LoB (`Distributions_LoB.csv`), run the decision
-   helper first: `python main.py path\to\inputs --mode decision-helper` (no simulation, a few
+   helper first: `python main.py path\to\inputs path\to\outputs decision-helper` (no simulation, a few
    seconds; `Distributions_LoB.csv` optional). It shows what each law implies, flags the LoBs where
    the choice matters, and writes a proposed `Distributions_LoB.csv` per peril
    ([docs/decision_helper.md](docs/decision_helper.md)).
-3. Run the tool, either way:
-   - from a command prompt in the tool folder: `python main.py path\to\inputs`
-     (`py main.py path\to\inputs` on Windows if `python` is not found);
-   - optionally on Windows, double-click `run_multiline.bat` (runs the `inputs` folder next
-     to it) or drop an input folder on it; the window stays open at the end.
+3. Run the tool from a command prompt in the tool folder:
+   `python main.py path\to\inputs path\to\outputs calibration`
+   (`py main.py ...` on Windows if `python` is not found). The three arguments are required:
+   the input folder, the output folder, and the type of run (`calibration`: full run;
+   `decision-helper`: step 2). Each run writes a new folder `<run name>_<date>_<time>` in the
+   output folder, so a run never overwrites another; `python main.py --help` recalls the usage.
 4. Read the summary printed at the end, then open `report.html` in the output folder.
    Exit code: 0 success, 1 errors in the inputs or the outputs (reported in the log and
    `logs/input_checks.csv`), 2 unexpected error (send `logs/run.log` to the model owner).
@@ -500,7 +501,7 @@ The step table is written in `run.log`.
 
 ### `multiline.decision`
 Decision helper ([docs/decision_helper.md](docs/decision_helper.md)), run by
-`python main.py <inputs> --mode decision-helper` (`run(..., mode="decision-helper")`). The inputs
+`python main.py <inputs> <outputs> decision-helper` (`run(..., mode="decision-helper")`). The inputs
 are read as for the model (`load_perils(..., default_law=...)`: `Distributions_LoB.csv` optional,
 its laws kept as the current choice), then `analysis.py` fits the four laws on every scenario LoB
 (`multiline.severity.fitting.fit_law`) and gives, per law, whether it reproduces the scenarios,

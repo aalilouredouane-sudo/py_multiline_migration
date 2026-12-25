@@ -252,7 +252,6 @@ def read_run_settings(inputs_dir, log, workbook=None):
                     f"'{run_name}' is used", file, hint='avoid < > : " / \\ | ? * and a trailing dot')
     settings = RunSettings(
         run_name=run_name,
-        output_dir=absolute(values["output_folder"]),
         simulated_years=values["simulated_years"],
         catfile_years=values["catfile_years"],
         full_size_catfile=values["full_size_catfile"] == "Yes",

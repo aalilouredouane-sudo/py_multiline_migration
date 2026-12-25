@@ -1,4 +1,4 @@
-"""Tests of the decision helper (multiline.decision): python main.py <inputs> --mode decision-helper.
+"""Tests of the decision helper (multiline.decision): python main.py <inputs> <outputs> decision-helper.
 
     DH-01  every two-parameter law goes through both scenarios on the test inputs (why the fitting
            error cannot choose, docs/decision_helper.md)
@@ -68,7 +68,7 @@ class DecisionHelperRun(unittest.TestCase):
         shutil.copytree(DATA_DIR, cls.inputs)
         cls.output = cls.work / "decision"
         with redirect_stderr(io.StringIO()):
-            cls.code = run(cls.inputs, output_dir=cls.output, mode=DECISION_HELPER)
+            cls.code = run(cls.inputs, run_dir=cls.output, mode=DECISION_HELPER)
 
     @classmethod
     def tearDownClass(cls):
@@ -121,7 +121,7 @@ class DecisionHelperRun(unittest.TestCase):
             _, _, perils = load_folder(inputs)          # model run: the file is required
             self.assertIn("CHK-FILE-MISSING", perils[name][1].codes("ERROR"))
             with redirect_stderr(io.StringIO()):
-                self.assertEqual(run(inputs, output_dir=work / "out", mode=DECISION_HELPER), 0)
+                self.assertEqual(run(inputs, run_dir=work / "out", mode=DECISION_HELPER), 0)
         finally:
             shutil.rmtree(work)
 

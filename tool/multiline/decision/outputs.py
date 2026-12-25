@@ -74,7 +74,7 @@ HOW_TO = [
     "Look first at the LoBs with flags (summary below), then at the curves of their card.",
     f"Copy proposed_inputs/<peril>/{DISTRIBUTIONS_FILE} into the peril folder of the inputs, or edit the "
     f"{DISTRIBUTIONS_FILE} of the inputs, and change a law where you have a reason to.",
-    "Run the model (python main.py <inputs>): the Calibration tab of report.html shows the law used.",
+    "Run the model (python main.py <inputs> <outputs> calibration): the Calibration tab of report.html shows the law used.",
 ]
 
 

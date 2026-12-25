@@ -32,12 +32,17 @@ from multiline.yoy.previous_year import PREVIOUS_YEAR, load_previous_year
 WINDOWS_MAX_PATH = 259     # longest file path Windows accepts by default (260 with the terminating null)
 
 
-def resolve_output_dir(inputs_dir, settings, now=None):
-    """<output folder>/<run name>_<timestamp>; output folder defaults to "outputs" next to the inputs."""
+def resolve_output_dir(outputs_dir, settings, now=None, suffix=None):
+    """Run folder: <output folder of the command>/<run name>[_<suffix>]_<timestamp>."""
     now = now or datetime.now()
-    base = settings.output_dir if settings and settings.output_dir else Path(inputs_dir).parent / "outputs"
     run_name = settings.run_name if settings else "run"
-    return base / f"{run_name}_{now:%Y%m%d_%H%M%S}"
+    name = f"{run_name}_{suffix}" if suffix else run_name
+    return Path(outputs_dir) / f"{name}_{now:%Y%m%d_%H%M%S}"
+
+
+def run_folder(outputs_dir, run_dir, settings, now=None, suffix=None):
+    """run_dir when given (exact run folder, used by the tests), else a new dated folder in outputs_dir."""
+    return Path(run_dir) if run_dir else resolve_output_dir(outputs_dir, settings, now, suffix)
 
 
 def excluded_from_snapshot(inputs_dir, output_dir):
@@ -171,26 +176,43 @@ def read_previous_year(settings, perils, inputs_dir, logger):
 UNEXPECTED_ERROR_EXIT_CODE = 2
 
 
-MODEL = "model"
+def create_output_dir(output_dir, logger):
+    """Create the run folder; False (error logged) when it cannot be created."""
+    try:
+        output_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        logger.error(f"Output folder cannot be created: {output_dir} ({error.strerror or error}). Check that the "
+                     "drive is available and that you may write there, or give another output folder in the "
+                     "command.")
+        return False
+    return True
+
+
+CALIBRATION = "calibration"
 DECISION_HELPER = "decision-helper"
-MODES = (MODEL, DECISION_HELPER)
+MODES = (CALIBRATION, DECISION_HELPER)
 
 
-def run(inputs_dir, output_dir=None, workers=None, mode=MODEL):
+def run(inputs_dir, outputs_dir=None, workers=None, mode=CALIBRATION, run_dir=None):
     """Run the model on every peril of inputs_dir. Return a process exit code: 0 success,
     1 errors in the inputs or the outputs (reported), 2 unexpected error (details in run.log).
 
+    outputs_dir: output folder given in the command; the run writes a new folder
+    <run name>_<date> in it (<run name>_decision_helper_<date> for the decision helper).
+    run_dir: exact run folder instead (tests); one of outputs_dir and run_dir is needed.
     workers: number of perils simulated at once (default: from the processors and the memory); the
     results do not depend on it.
-    mode: MODEL (calibration, simulation, catfiles, reports) or DECISION_HELPER (which severity law
-    for each scenario LoB: calibration only, multiline.decision)."""
+    mode: CALIBRATION (calibration, simulation, catfiles, reports) or DECISION_HELPER (which severity
+    law for each scenario LoB: calibration only, multiline.decision)."""
     if mode not in MODES:
         raise ValueError(f"unknown mode {mode!r}: {', '.join(MODES)}")
+    if outputs_dir is None and run_dir is None:
+        raise ValueError("an output folder is needed (outputs_dir or run_dir)")
     try:
         if mode == DECISION_HELPER:
             from multiline.decision.run import run_decision_helper   # imports this module
-            return run_decision_helper(Path(inputs_dir), output_dir)
-        return _run(Path(inputs_dir), output_dir, workers)
+            return run_decision_helper(Path(inputs_dir), outputs_dir, run_dir)
+        return _run(Path(inputs_dir), outputs_dir, run_dir, workers)
     except KeyboardInterrupt:
         get_logger().error("Run interrupted by the user.")
         return UNEXPECTED_ERROR_EXIT_CODE
@@ -205,7 +227,7 @@ def run(inputs_dir, output_dir=None, workers=None, mode=MODEL):
         close_logging()
 
 
-def _run(inputs_dir, output_dir, workers=None):
+def _run(inputs_dir, outputs_dir, run_dir, workers=None):
     logger = setup_logging()
     if not inputs_dir.is_dir():
         logger.error(f"Input folder not found: {inputs_dir}")
@@ -215,13 +237,8 @@ def _run(inputs_dir, output_dir, workers=None):
     run_log = IssueLog()
     workbook = read_parameters(inputs_dir, run_log)
     settings = read_run_settings(inputs_dir, run_log, workbook) if workbook else None
-    output_dir = Path(output_dir) if output_dir else resolve_output_dir(inputs_dir, settings)
-    try:
-        output_dir.mkdir(parents=True, exist_ok=True)
-    except OSError as error:
-        logger.error(f"Output folder cannot be created: {output_dir} ({error.strerror or error}). Check that the "
-                     "drive is available and that you may write there, or choose another output folder in the "
-                     "Run sheet of parameters.xlsx.")
+    output_dir = run_folder(outputs_dir, run_dir, settings)
+    if not create_output_dir(output_dir, logger):
         return 1
     logger = setup_logging(output_dir / RUN_LOG_FILE)
     logger.info(f"Multiline model v{__version__}")

@@ -1,6 +1,6 @@
 """Layout of a run folder: names of the files and folders the run writes.
 
-<output>/<run>/
+<outputs>/<run>_<date>/      (calibration run: python main.py <inputs> <outputs> calibration)
     report.html                        report of the run
     reports/<entity>.html              one report per entity (runs of several entities)
     summary.xlsx                       one row per peril, STEC, year-on-year, every issue
@@ -23,7 +23,7 @@
     inputs_snapshot/                   copy of the input folder (traceability, previous year of
                                        the next year-on-year analysis)
 
-Decision helper run (python main.py <inputs> --mode decision-helper), <output>/<run>_decision_helper_<date>/:
+Decision helper run (python main.py <inputs> <outputs> decision-helper), <outputs>/<run>_decision_helper_<date>/:
     decision_helper.html               what each severity law implies for each scenario LoB, law proposed
     decision_helper.xlsx               the same in Excel (sheets Read me, LoBs, Laws)
     proposed_inputs/<peril>/Distributions_LoB.csv   law proposed for each LoB, to copy into the inputs
