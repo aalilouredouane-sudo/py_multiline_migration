@@ -1,14 +1,20 @@
 """Multiline man-made CAT model - entry point.
 
-Entities never edit this file: every setting is read from the input folder
+Entities never edit this file: the model settings are read from the input folder
 (parameters.xlsx: sheet Run for the run settings, sheet Perils with one row per peril).
 
-Usage:
-    python main.py                      uses the "inputs" folder next to this file
-    python main.py path/to/inputs       uses the given input folder
-    run_multiline.bat                   Windows: double-click (inputs folder) or drop an input folder on it
+Usage (command prompt in the tool folder; "py" instead of "python" on Windows if python is not found):
+    python main.py <inputs> <outputs> calibration
+        full run: calibration, simulation, catfiles, reports
+    python main.py <inputs> <outputs> decision-helper
+        which severity law for each LoB (no simulation, a few seconds): see docs/decision_helper.md
+
+<inputs>  : input folder (parameters.xlsx and one folder per peril)
+<outputs> : output folder; each run writes a new folder <run name>_<date> in it
+            (<run name>_decision_helper_<date> for the decision helper)
 """
 
+import argparse
 import importlib.util
 import subprocess
 import sys
@@ -16,7 +22,6 @@ from pathlib import Path
 
 MINIMUM_PYTHON = (3, 11)
 PROJECT_DIR = Path(__file__).resolve().parent
-DEFAULT_INPUTS_DIR = PROJECT_DIR / "inputs"
 
 # pip package name -> import name
 REQUIRED_PACKAGES = {
@@ -49,10 +54,21 @@ def ensure_dependencies():
                  "If your company uses a proxy, ask your IT support for the pip proxy settings.")
 
 
-def resolve_inputs_dir(arguments):
-    if len(arguments) > 1:
-        sys.exit("Usage: python main.py [path/to/inputs]")
-    return Path(arguments[0]).expanduser().resolve() if arguments else DEFAULT_INPUTS_DIR
+RUN_TYPES = ("calibration", "decision-helper")   # multiline.run.orchestration.MODES (not imported before the checks)
+
+
+def parse_arguments(arguments):
+    parser = argparse.ArgumentParser(
+        prog="python main.py", description="Multiline man-made CAT model.",
+        epilog=r"example: python main.py D:\Multiline\inputs_2027 D:\Multiline\outputs calibration")
+    parser.add_argument("inputs", help="input folder (parameters.xlsx and one folder per peril)")
+    parser.add_argument("outputs", help="output folder: each run writes a new folder <run name>_<date> in it")
+    parser.add_argument("type", choices=RUN_TYPES,
+                        help="calibration: full run; decision-helper: which severity law for each LoB, no simulation")
+    options = parser.parse_args(arguments)
+    options.inputs = Path(options.inputs).expanduser().resolve()
+    options.outputs = Path(options.outputs).expanduser().resolve()
+    return options
 
 
 if __name__ == "__main__":
@@ -61,5 +77,6 @@ if __name__ == "__main__":
 
     from multiline.run.orchestration import run
 
-    exit_code = run(resolve_inputs_dir(sys.argv[1:]))
+    options = parse_arguments(sys.argv[1:])
+    exit_code = run(options.inputs, options.outputs, mode=options.type)
     sys.exit(exit_code)

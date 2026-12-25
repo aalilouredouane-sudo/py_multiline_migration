@@ -50,7 +50,7 @@ def run_case(work):
         shutil.copytree(DATA_DIR / year, work / year)
     with redirect_stderr(console):
         for year in YEARS:
-            codes[year] = run(work / year, output_dir=work / OUTPUTS[year], workers=1)
+            codes[year] = run(work / year, run_dir=work / OUTPUTS[year], workers=1)
     return codes, console.getvalue()
 
 

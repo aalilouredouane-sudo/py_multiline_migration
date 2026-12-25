@@ -97,17 +97,15 @@ EXAMPLES = {
     "folder": "AXA France/Marine", "entity": "AXA France", "peril": "Marine", "zone": "France", "currency": "EUR - Euro",
     "amount_unit": "Units", "target_year": "2027", "frequency_mean": "0.25", "frequency_variance": "0.30",
     "first_event_id": "1", "last_event_id": "1,000,000",
-    "run_name": "multiline_2027", "output_folder": r"D:\Multiline\outputs", "simulated_years": "1,000,000",
+    "run_name": "multiline_2027", "simulated_years": "1,000,000",
     "catfile_years": "50,000", "full_size_catfile": "No",
     "previous_year_inputs": r"D:\Multiline\outputs\multiline_2026_20260115_101500\inputs_snapshot",
     "previous_year_outputs": r"D:\Multiline\outputs\multiline_2026_20260115_101500",
 }
 
 RUN_SETTING_SPECS = (
-    ParameterSpec("run_name", "RUN", "Run name", "text", "Name of the output folder of the run.",
+    ParameterSpec("run_name", "RUN", "Run name", "text", "Start of the name of the run folder, created in the output folder given in the command.",
                   required=False, default="run"),
-    ParameterSpec("output_folder", "RUN", "Output folder", "path",
-                  "Empty: 'outputs' folder next to the input folder.", required=False),
     ParameterSpec("simulated_years", "SIMULATION", "Simulated years", "int",
                   "Number of simulated years (full simulation).", unit="years", default=1_000_000,
                   minimum=1_000, legacy_name="simulation_size"),
@@ -273,8 +271,9 @@ README = (
     ("text", "Amounts are in the currency and the amount unit of the peril row. A LoB is either fitted (scenarios) "
              "or custom (table), never both. Keep the LoB names from one year to the next."),
     ("section", "3. Run the tool"),
-    ("text", "Command prompt in the tool folder: python main.py path\\to\\inputs (or drop the input folder on "
-             "run_multiline.bat)."),
+    ("text", "Command prompt in the tool folder: python main.py path\\to\\inputs path\\to\\outputs calibration "
+             "(full run), or decision-helper instead of calibration (which severity law for each LoB, no "
+             "simulation). Each run writes a new folder <run name>_<date> in the output folder."),
     ("text", "Outputs (output folder of the run): report.html (open it first), catfiles/ (the ReMetrica catfiles), "
              "summary.xlsx, details/ (technical tables and the result report of each peril), logs/ (run.log, "
              "input_checks.csv: every error and warning)."),

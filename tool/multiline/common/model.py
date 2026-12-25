@@ -106,6 +106,8 @@ class PerilInputs:
     lobs: dict                # LoB name -> LobInputs, sorted by name
     correlation: pd.DataFrame  # index and columns = LoB names, sorted by name
     input_order: list = None   # LoB names in the order of the correlation matrix file (catfile columns, as R)
+    current_laws: dict = None  # decision helper only: LoB -> law of Distributions_LoB.csv (SeverityLaw, None if
+                               # the LoB is not in the file or its law is unknown); None in a model run
 
     @property
     def lob_names(self):
@@ -122,7 +124,6 @@ class PerilInputs:
 @dataclass
 class RunSettings:
     run_name: str = "run"
-    output_dir: Path = None              # None -> "outputs" folder next to the inputs
     simulated_years: int = 1_000_000
     catfile_years: int = 50_000
     full_size_catfile: bool = False
