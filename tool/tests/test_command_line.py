@@ -44,7 +44,7 @@ from multiline.inputs.reading import read_parameters, read_run_settings  # noqa:
 from multiline.run.orchestration import (CALIBRATION, DECISION_HELPER, MODES, resolve_output_dir,  # noqa: E402
                                          run, run_folder)
 
-DATA_DIR = Path(__file__).resolve().parent / "data" / "current"
+DATA_DIR = TOOL_DIR.parent / "templates" / "example_inputs" / "current"    # the example of the templates
 
 
 class CommandLine(unittest.TestCase):

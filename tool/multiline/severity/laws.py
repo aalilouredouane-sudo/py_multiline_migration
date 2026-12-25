@@ -337,36 +337,3 @@ class Custom(SeverityDistribution):
 
     def remetrica_parameters(self):
         return {"Percentile": self.percentiles.tolist(), "Loss": self.losses.tolist()}
-
-
-LAWS = {
-    SeverityLaw.LOGNORMAL: Lognormal,
-    SeverityLaw.WEIBULL: Weibull,
-    SeverityLaw.GPD: GeneralizedPareto,
-    SeverityLaw.PARETO_RT: ParetoRightTruncated,
-    SeverityLaw.CUSTOM: Custom,
-}
-
-# R S4 class name -> law (R reference files, RData dumps)
-R_CLASS_NAMES = {
-    "lnorm": SeverityLaw.LOGNORMAL,
-    "Weibull": SeverityLaw.WEIBULL,
-    "GPareto": SeverityLaw.GPD,
-    "RTPareto": SeverityLaw.PARETO_RT,
-    "Custom": SeverityLaw.CUSTOM,
-}
-
-
-def from_r_parameters(r_class, parameters):
-    """Build a severity from an R class name and its slot values (e.g. {"ksi": .., "sigma": ..})."""
-    law = R_CLASS_NAMES[r_class]
-    p = parameters
-    if law is SeverityLaw.LOGNORMAL:
-        return Lognormal(p["threshold"], p["meanlog"], p["sdlog"])
-    if law is SeverityLaw.WEIBULL:
-        return Weibull(p["threshold"], p["shape"], p["scale"])
-    if law is SeverityLaw.GPD:
-        return GeneralizedPareto(p["threshold"], p["ksi"], p["sigma"])
-    if law is SeverityLaw.PARETO_RT:
-        return ParetoRightTruncated(p["threshold"], p["PML"], p["alpha"])
-    return Custom(p["Percentile"], p["Loss"])

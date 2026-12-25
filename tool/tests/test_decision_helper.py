@@ -39,13 +39,13 @@ from multiline.decision.analysis import (COMPARED_LAWS, DEFAULT_LAW, KEY_RETURN_
                                          advise_lob, advise_peril, capped_mean)
 from multiline.frequency.laws import peril_frequency, thin  # noqa: E402
 from multiline.inputs.reading import (DISTRIBUTIONS_FILE, RawPeril, find_peril_dirs,  # noqa: E402
-                                      load_folder, load_perils, read_distributions, read_parameters,
+                                      load_perils, read_distributions, read_parameters,
                                       read_run_settings)
 from multiline.reporting.html import ASSETS_DIR, template  # noqa: E402
 from multiline.run.orchestration import DECISION_HELPER, run  # noqa: E402
 from multiline.severity.laws import GeneralizedPareto, Lognormal, Weibull  # noqa: E402
 
-DATA_DIR = Path(__file__).resolve().parent / "data" / "current"
+DATA_DIR = TOOL_DIR.parent / "templates" / "example_inputs" / "current"    # the example of the templates
 
 
 def load(inputs, default_law=DEFAULT_LAW):
@@ -118,7 +118,7 @@ class DecisionHelperRun(unittest.TestCase):
             self.assertIsNotNone(peril)
             self.assertIsNone(peril.current_laws)
             self.assertFalse(log.has_errors)
-            _, _, perils = load_folder(inputs)          # model run: the file is required
+            perils = load(inputs, default_law=None)     # model run (no default law): the file is required
             self.assertIn("CHK-FILE-MISSING", perils[name][1].codes("ERROR"))
             with redirect_stderr(io.StringIO()):
                 self.assertEqual(run(inputs, run_dir=work / "out", mode=DECISION_HELPER), 0)

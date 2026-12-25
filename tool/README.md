@@ -23,7 +23,7 @@ tool/
 │   ├── test_regression.py   # non-regression test: a previous year and an N run give the frozen results
 │   ├── test_decision_helper.py # decision helper: laws, flags, outputs, run without Distributions_LoB.csv
 │   ├── test_command_line.py # command line: arguments, run folder in the output folder
-│   └── data/                # its inputs (previous/, current/) and expected_fingerprints.csv
+│   └── data/                # expected_fingerprints.csv (the inputs are templates/example_inputs)
 └── multiline/               # model package, one sub-package per step of the calibration
     ├── run/                 # run of the model
     │   ├── orchestration.py #   inputs, calibration, perils, outputs, reports (run())
@@ -311,7 +311,7 @@ python -m unittest discover tests -v
 
 The test runs a small previous year and N (4 perils of 4 entities, scenario and custom LoBs,
 every kind of year-on-year change, a renamed LoB; 100,000 simulated years, 10,000 catfile years)
-from `tests/data`, then compares a fingerprint of every output CSV file (per numeric column:
+from `templates/example_inputs` (run sheet replaced by these smaller settings), then compares a fingerprint of every output CSV file (per numeric column:
 count, sum, min, max; per text column: a hash of its values) with
 `tests/data/expected_fingerprints.csv`, numbers within a relative 1e-9. When a change of the
 results is intended and explained, freeze the new results with

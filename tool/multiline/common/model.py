@@ -135,7 +135,3 @@ class RunSettings:
 # Seed of the simulation: fixed, not a user setting, independent of the target year
 # (decision of 2026-12-20: identical inputs must always give identical results).
 SIMULATION_SEED = 20240101
-
-# Output CSV files: always comma separator and dot decimal.
-OUTPUT_CSV_SEPARATOR = ","
-OUTPUT_CSV_DECIMAL = "."

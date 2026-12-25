@@ -12,7 +12,7 @@ templates/
 │   ├── Multiline_severity_correlation_matrix.csv # correlations between every LoB
 │   ├── Multiline_loss_custom.csv                # optional: loss table of the custom LoBs (percentile -> loss)
 │   └── LoB_mapping_previous_year.csv            # optional, year-on-year: LoBs renamed since the previous year
-├── example_inputs/          # a complete example, ready to run
+├── example_inputs/          # a complete example, ready to run (also the inputs of the tests of tool/tests)
 │   ├── previous/            # previous year (N-1) input folder
 │   ├── current/             # N input folder; its Run sheet points to ../previous (year-on-year analysis)
 │   └── known_changes.csv    # what was changed between the two years, and the step that shows it
@@ -51,3 +51,7 @@ output folder of the previous year run, the published figures of the previous ye
 are not shown: give the `inputs_snapshot` folder of the previous year run as "Previous year
 input folder" (sheet Run) to get them. The year-on-year analysis of AXA UK/Aviation shows every
 kind of change listed in `known_changes.csv`, including a renamed LoB.
+
+The tests of the tool (`tool/tests`) run this example. A change of its files changes the frozen
+results of the non-regression test: run it, and freeze the new results only when the change is
+intended (`python tests/test_regression.py --update` from the `tool` folder).

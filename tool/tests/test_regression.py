@@ -1,8 +1,9 @@
 """Non-regression test of the tool: a small previous year / N run gives the frozen results.
 
-The inputs (tests/data/previous and tests/data/current: 4 perils of 4 entities, scenario and custom
-LoBs, every kind of year-on-year change, a renamed LoB) are run as an entity runs them: the previous
-year, then N with the previous year inputs and outputs (year-on-year analysis, published figures
+The inputs are the example of templates/example_inputs (previous and current: 4 perils of 4 entities,
+scenario and custom LoBs, every kind of year-on-year change, a renamed LoB), with smaller run settings
+(REGRESSION_SETTINGS: 100,000 simulated years, about 10 s). They are run as an entity runs them: the
+previous year, then N with the previous year inputs and outputs (year-on-year analysis, published figures
 read in the previous year catfiles). Each output CSV file is summarised by a fingerprint (per numeric
 column: count, sum, min and max; per text column: a hash of its values; the tables of details/ peril by
 peril) and compared with
@@ -29,12 +30,24 @@ from pathlib import Path
 TOOL_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOL_DIR))
 
+from multiline.inputs.parameters import (PARAMETERS_FILE, build_parameters_workbook,  # noqa: E402
+                                         read_parameters_values)
 from multiline.run.orchestration import run  # noqa: E402
 
-DATA_DIR = Path(__file__).resolve().parent / "data"
-EXPECTED_FILE = DATA_DIR / "expected_fingerprints.csv"
+EXAMPLE_DIR = TOOL_DIR.parent / "templates" / "example_inputs"    # inputs of the test
+EXPECTED_FILE = Path(__file__).resolve().parent / "data" / "expected_fingerprints.csv"
 YEARS = ("previous", "current")
-OUTPUTS = {year: f"outputs_{year}" for year in YEARS}   # previous_year_outputs = ../outputs_previous
+OUTPUTS = {year: f"outputs_{year}" for year in YEARS}
+# Run sheet of the example replaced by these settings (the Perils sheet is kept as it is).
+# The example runs 1,000,000 years; the test runs 100,000 to stay fast. The N run reads the
+# previous year outputs in ../outputs_previous (published figures, step 0a of the year-on-year).
+REGRESSION_SETTINGS = {
+    "previous": {"run_name": "regression_previous", "simulated_years": 100_000, "catfile_years": 10_000,
+                 "full_size_catfile": "No"},
+    "current": {"run_name": "regression_current", "simulated_years": 100_000, "catfile_years": 10_000,
+                "full_size_catfile": "No", "previous_year_inputs": "../previous",
+                "previous_year_outputs": f"../{OUTPUTS['previous']}"},
+}
 SKIPPED_COLUMNS = {"seconds"}                           # run times (yoy.csv)
 ISSUE_COLUMNS = ("peril", "severity", "code")           # input_checks.csv: messages may hold paths
 REL_TOL = 1e-9
@@ -42,12 +55,15 @@ HEADER = ["file", "column", "statistic", "value"]
 
 
 def run_case(work):
-    """Run the previous year then N in work (a copy of tests/data).
+    """Run the previous year then N in work (a copy of the example with REGRESSION_SETTINGS).
 
     Returns ({year: exit code}, console messages of the runs)."""
     codes, console = {}, io.StringIO()
     for year in YEARS:
-        shutil.copytree(DATA_DIR / year, work / year)
+        shutil.copytree(EXAMPLE_DIR / year, work / year)
+        workbook = work / year / PARAMETERS_FILE
+        _, perils = read_parameters_values(workbook)
+        build_parameters_workbook(workbook, REGRESSION_SETTINGS[year], perils)
     with redirect_stderr(console):
         for year in YEARS:
             codes[year] = run(work / year, run_dir=work / OUTPUTS[year], workers=1)

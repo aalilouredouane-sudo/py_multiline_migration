@@ -584,24 +584,6 @@ def _load_peril(peril_dir, name, peril_row, default_law=None):
     return assemble_peril(raw_peril), log
 
 
-def load_peril(peril_dir, inputs_dir=None):
-    """Read and check one peril folder. Returns (PerilInputs or None, IssueLog).
-
-    inputs_dir (default: the parent folder) holds the parameters.xlsx listing the peril.
-    """
-    peril_dir = Path(peril_dir)
-    inputs_dir = Path(inputs_dir) if inputs_dir else peril_dir.parent
-    name = peril_name(peril_dir, inputs_dir)
-    log = IssueLog()
-    workbook = read_parameters(inputs_dir, log)
-    if workbook is None:
-        return None, log
-    peril, peril_log = _load_peril(peril_dir, name,
-                                   workbook.peril_rows.get(folder_key(peril_folder(peril_dir, inputs_dir))))
-    log.issues.extend(peril_log.issues)
-    return (None if log.has_errors else peril), log
-
-
 def check_listed_folders(inputs_dir, peril_dirs, workbook, log):
     """Report the rows of the Perils sheet whose folder is missing or holds no peril files."""
     found = {folder_key(peril_folder(peril_dir, inputs_dir)) for peril_dir in peril_dirs}
@@ -645,12 +627,3 @@ def find_peril_dirs(inputs_dir):
     inputs_dir = Path(inputs_dir)
     return sorted({marker.parent for marker in inputs_dir.rglob(MISS_FACTORS_FILE)
                    if SNAPSHOT_DIR not in marker.relative_to(inputs_dir).parts})
-
-
-def load_folder(inputs_dir, log=None):
-    """(workbook, settings, {peril name: (PerilInputs or None, IssueLog)}) of an input folder, read as the
-    run reads it (problems of parameters.xlsx in log)."""
-    log = log if log is not None else IssueLog()
-    workbook = read_parameters(inputs_dir, log)
-    settings = read_run_settings(inputs_dir, log, workbook)
-    return workbook, settings, load_perils(inputs_dir, find_peril_dirs(inputs_dir), settings, workbook, log)
