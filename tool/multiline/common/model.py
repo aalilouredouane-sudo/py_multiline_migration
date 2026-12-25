@@ -60,6 +60,7 @@ class Scenario:
 
 @dataclass
 class LobInputs:
+    """Inputs of one line of business: miss factor, severity law and scenario or custom table."""
     name: str
     miss_factor: float
     severity_law: SeverityLaw
@@ -82,6 +83,7 @@ class LobInputs:
 
 @dataclass
 class PerilParameters:
+    """Parameters of one peril (Perils sheet of parameters.xlsx)."""
     entity: str
     entity_code: str
     peril: str
@@ -100,6 +102,7 @@ class PerilParameters:
 
 @dataclass
 class PerilInputs:
+    """Checked inputs of one peril, ready for the calibration."""
     name: str                 # peril folder name
     folder: Path
     parameters: PerilParameters
@@ -133,5 +136,8 @@ class RunSettings:
 
 
 # Seed of the simulation: fixed, not a user setting, independent of the target year
-# (decision of 2026-12-20: identical inputs must always give identical results).
+# (identical inputs must always give identical results).
 SIMULATION_SEED = 20240101
+
+# Return periods shown in the reports (report.html, result report, year-on-year total AEP, decision helper)
+REPORTED_RETURN_PERIODS = (5, 10, 20, 50, 100, 200, 500, 1000, 2000)

@@ -11,13 +11,13 @@ from pathlib import Path
 from multiline import __version__
 from multiline.common.issues import IssueLog
 from multiline.common.layout import (CHECKS_FILE, DECISION_EXCEL_FILE, DECISION_REPORT_FILE, DECISION_RUN_SUFFIX,
-                                     DETAILS_DIR, PROPOSED_INPUTS_DIR, RUN_LOG_FILE)
+                                     DETAILS_DIR, MISS_FACTORS_FILE, PROPOSED_INPUTS_DIR, RUN_LOG_FILE)
 from multiline.common.logs import log_issues, setup_logging
 from multiline.decision.analysis import DEFAULT_LAW, advise_peril
 from multiline.decision.outputs import (build_content, write_page, write_proposed_inputs, write_tables,
                                         write_workbook)
 from multiline.inputs.checks import peril_status
-from multiline.inputs.reading import MISS_FACTORS_FILE, find_peril_dirs, load_perils, read_parameters, read_run_settings
+from multiline.inputs.reading import find_peril_dirs, load_perils, read_parameters, read_run_settings
 from multiline.run.orchestration import create_output_dir, run_folder, write_issues
 
 

@@ -60,6 +60,7 @@ def full_size_stec(result):
 
 @dataclass(frozen=True)
 class DownsizingRow:
+    """One statistic of one catfile column: full simulation against catfile."""
     column: str
     curve: str          # AEP or OEP
     statistic: str      # "RP <n>", "mean" or "standard deviation"

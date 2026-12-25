@@ -16,6 +16,7 @@ PRECISION_WARNING = 0.10                    # relative half-width of the 95 % ba
 
 @dataclass(frozen=True)
 class BacktestRow:
+    """One point of the backtest: target, exact and simulated OEP loss of a LoB."""
     lob: str
     kind: str                     # "RP1", "RP2", "criterion" (scenario LoBs) or "custom"
     return_period: float

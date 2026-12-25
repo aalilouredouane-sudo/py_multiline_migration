@@ -12,6 +12,7 @@ WARNING = "WARNING"
 
 @dataclass(frozen=True)
 class Issue:
+    """One problem found in the inputs or during the run."""
     severity: str          # ERROR (blocks the peril) or WARNING (information, run continues)
     code: str              # stable check identifier, e.g. "CHK-FEASIBILITY"
     message: str           # what is wrong
@@ -31,6 +32,7 @@ class Issue:
 
 @dataclass
 class IssueLog:
+    """Problems of one peril (or of the run), in the order they were found."""
     issues: list = field(default_factory=list)
 
     def error(self, code, message, file="", location="", hint=""):

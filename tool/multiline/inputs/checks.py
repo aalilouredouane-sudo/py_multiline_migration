@@ -25,14 +25,11 @@ import math
 
 import numpy as np
 
+from multiline.common.layout import (CORRELATION_FILE, CUSTOM_FILE, DISTRIBUTIONS_FILE, MISS_FACTORS_FILE,
+                                     SCENARIOS_FILE)
 from multiline.common.model import SeverityLaw, parse_severity_law
 from multiline.frequency.laws import minimum_return_period, peril_frequency, thin
 
-MISS_FACTORS_FILE = "Multiline_miss_factors.csv"
-CORRELATION_FILE = "Multiline_severity_correlation_matrix.csv"
-SCENARIOS_FILE = "Multiline_loss_scenarios.csv"
-DISTRIBUTIONS_FILE = "Distributions_LoB.csv"
-CUSTOM_FILE = "Multiline_loss_custom.csv"
 
 SYMMETRY_TOLERANCE = 1e-9
 PSD_TOLERANCE = 1e-10
@@ -43,6 +40,7 @@ def _names(items):
 
 
 def check_lob_sets(raw, log):
+    """Check that every file lists the LoBs of the miss factor file, and that no LoB is both scenario and custom."""
     if raw.miss_factors is None:
         return
     reference = set(raw.miss_factors)
@@ -89,6 +87,8 @@ def check_miss_factors(raw, log):
 
 
 def check_correlation(raw, log):
+    """Check the correlation matrix: same LoBs in rows and columns, symmetric, unit diagonal, values in
+    [-1, 1] and positive semi-definite."""
     matrix = raw.correlation
     if matrix is None:
         return
@@ -157,6 +157,7 @@ def infeasible_return_periods(s, lob_model):
 
 
 def check_scenarios(raw, log):
+    """Check the values of each scenario (see scenario_value_problems)."""
     for lob, s in sorted((raw.scenarios or {}).items()):
         if any(value is None for value in s.values()):
             continue
@@ -169,6 +170,7 @@ def check_scenarios(raw, log):
 
 
 def check_feasibility(raw, log):
+    """Check that the LoB frequency (peril frequency thinned by the miss factor) can reach RP1 and RP2."""
     p = raw.parameters
     mean, variance = p.get("frequency_mean"), p.get("frequency_variance")
     if not raw.scenarios or mean is None or variance is None:
@@ -192,6 +194,7 @@ def check_feasibility(raw, log):
 
 
 def check_laws(raw, log):
+    """Check the severity law names of Distributions_LoB.csv (warning for Pareto Right Truncated)."""
     for lob, name in sorted((raw.laws or {}).items()):
         law = parse_severity_law(name)
         if law is None or law is SeverityLaw.CUSTOM:
@@ -206,6 +209,8 @@ def check_laws(raw, log):
 
 
 def check_custom(raw, log):
+    """Check the custom loss table: percentile levels from 0 to 1, strictly increasing; losses >= 0,
+    never decreasing."""
     percentiles = raw.custom_percentiles
     if raw.custom_losses is None or percentiles is None:
         return
@@ -229,6 +234,7 @@ def check_custom(raw, log):
 
 
 def check_parameters(raw, log):
+    """Check the peril parameters: frequency variance against the mean, first and last event ids."""
     p = raw.parameters
     file = "peril parameters"
     mean, variance = p.get("frequency_mean"), p.get("frequency_variance")

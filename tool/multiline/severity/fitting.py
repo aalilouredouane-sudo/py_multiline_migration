@@ -16,7 +16,8 @@ R sources (02_functions/): 2-fit_scenarios.R (driver), 2-fit_scenarios_poisson.R
 2-fit_scenarios_negbin.R, 2-fit_custom.R. The fitting functions below are line-by-line
 ports, including the starting points, the stopping rules and the Nelder-Mead of R's
 optim() (multiline/severity/optimizer.py), so that Python finds the same parameters as R. Each
-function names its R counterpart. Differences with R (validation/docs/r_bugs.md, validation archive):
+function names its R counterpart. Differences with R (BUG-xxx: list of the R bugs in the validation
+archive, GitHub Release validation-2026-12-23):
 
     * BUG-005: the Negative Binomial GPD fallback started Nelder-Mead from a 3-value
       vector (a dummy third parameter); the 2-value start of the Poisson case is used.
@@ -38,6 +39,7 @@ import numpy as np
 from scipy.special import ndtr, ndtri
 from scipy.stats import nbinom
 
+from multiline.common.layout import DISTRIBUTIONS_FILE, SCENARIOS_FILE
 from multiline.common.model import SeverityLaw
 from multiline.frequency.laws import NEGATIVE_BINOMIAL, POISSON, peril_frequency, thin
 from multiline.severity.laws import Custom, GeneralizedPareto, Lognormal, ParetoRightTruncated, Weibull
@@ -52,6 +54,7 @@ FITTED_LAWS = (SeverityLaw.LOGNORMAL, SeverityLaw.WEIBULL, SeverityLaw.PARETO_RT
 CLOSED_FORM = "closed form"
 NELDER_MEAD = "Nelder-Mead"
 SCENARIO_LOSS_TOLERANCE = 1e-6     # a law reproduces a scenario when its OEP loss at RP is within 1e-6
+SCENARIO_GAP_TOLERANCE = 0.01      # warning CAL-SCENARIO-GAP when the chosen law misses a scenario loss by more
 
 
 class FitError(ValueError):
@@ -60,6 +63,7 @@ class FitError(ValueError):
 
 @dataclass(frozen=True)
 class FitResult:
+    """Result of the fit of one law on the scenario of one LoB."""
     law: SeverityLaw
     severity: object = None        # fitted law, None when the fit failed
     error: float = math.nan        # R fitting error: sum of squared return period gaps
@@ -128,11 +132,11 @@ def _gpd_cdf(x, threshold, xi, sigma):
 def _rtp_cdf(x, threshold, pml, alpha):
     """R get.cdf(RTPareto)."""
     out = []
-    for xi in np.atleast_1d(x):
-        if xi <= threshold:
+    for value in np.atleast_1d(x):
+        if value <= threshold:
             out.append(0.0)
-        elif xi < pml:
-            out.append((1.0 - (threshold / xi) ** alpha) / (1.0 - (threshold / pml) ** alpha))
+        elif value < pml:
+            out.append((1.0 - (threshold / value) ** alpha) / (1.0 - (threshold / pml) ** alpha))
         else:
             out.append(1.0)
     return np.array(out)
@@ -163,16 +167,13 @@ class _Table:
         self.target = 1.0 / (1.0 - self.oep)
 
     def error(self, inverse_fitted_rp):
-        """Sum of squared gaps; inverse_fitted_rp = fitted annual exceedance probability (R resid)."""
+        """Fitting error from the fitted annual exceedance probabilities (their inverse is the fitted RP)."""
         with np.errstate(all="ignore"):
-            resid = 1.0 * (1.0 / inverse_fitted_rp - self.target) ** 2
-        resid = np.where((self.oep < 0.5) & np.isnan(resid), 0.0, resid)
-        if np.any(np.isnan(resid)):
-            return math.inf
-        return float(np.add.accumulate(resid)[-1])
+            return self.error_from_ratio(1.0 / inverse_fitted_rp)
 
     def error_from_ratio(self, fitted_rp):
-        """Same as error() when the code computes 1 / (fitted exceedance) directly."""
+        """R resid: sum of the squared gaps between the fitted and the scenario return periods; a NaN
+        gap counts 0 below RP 2 (R), else the error is infinite."""
         with np.errstate(all="ignore"):
             resid = 1.0 * (fitted_rp - self.target) ** 2
         resid = np.where((self.oep < 0.5) & np.isnan(resid), 0.0, resid)
@@ -192,6 +193,23 @@ def _needs_fallback(solution, check_all_negative=False):
     if np.any(np.isnan(values)) or np.any(np.isinf(values)):
         return True
     return bool(np.any(values < 0)) if check_all_negative else bool(values[1] < 0)
+
+
+def _lognormal_closed_form(levels, amounts, threshold):
+    """[meanlog, sdlog] putting the severity quantiles levels at amounts - threshold (two equations)."""
+    a, u = amounts, threshold
+    with np.errstate(all="ignore"):
+        sigma = (np.log(a[0] - u) - np.log(a[1] - u)) / (ndtri(levels[0]) - ndtri(levels[1]))
+        return [np.log(a[0] - u) - sigma * ndtri(levels[0]), sigma]
+
+
+def _weibull_closed_form(levels, amounts, threshold):
+    """[shape, scale] putting the severity quantiles levels at amounts - threshold (two equations)."""
+    a, u = amounts, threshold
+    with np.errstate(all="ignore"):
+        shape = np.log(np.log(1.0 - levels[0]) / np.log(1.0 - levels[1])) * 1.0 / np.log((a[0] - u) / (a[1] - u))
+        scale = (a[0] - u) / ((-np.log(1.0 - levels[0])) ** (1.0 / shape))
+    return [shape, scale]
 
 
 def _search_xi(mu, x1, p1, x2, p2):
@@ -243,9 +261,7 @@ def fit_poisson_lognormal(table, frequency):
 
     solution = [math.nan, math.nan]
     if _closed_form_possible(levels):
-        with np.errstate(all="ignore"):
-            sigma = (np.log(a[0] - u) - np.log(a[1] - u)) / (ndtri(levels[0]) - ndtri(levels[1]))
-            solution = [np.log(a[0] - u) - sigma * ndtri(levels[0]), sigma]
+        solution = _lognormal_closed_form(levels, a, u)
     if _needs_fallback(solution):
         with np.errstate(all="ignore"):
             tmp = -1.0 + (1.0 + 2.0 * np.log((r_mean(a) - u) / lam)) ** 0.5
@@ -274,10 +290,7 @@ def fit_poisson_weibull(table, frequency):
 
     solution = [math.nan, math.nan]
     if _closed_form_possible(levels):
-        with np.errstate(all="ignore"):
-            shape = np.log(np.log(1.0 - levels[0]) / np.log(1.0 - levels[1])) * 1.0 / np.log((a[0] - u) / (a[1] - u))
-            scale = (a[0] - u) / ((-np.log(1.0 - levels[0])) ** (1.0 / shape))
-        solution = [shape, scale]
+        solution = _weibull_closed_form(levels, a, u)
     if _needs_fallback(solution, check_all_negative=True):
         with np.errstate(all="ignore"):
             start = [np.log(-r_mean(a) / np.log(0.1)), 0.0]
@@ -368,9 +381,7 @@ def fit_negbin_lognormal(table, frequency):
 
     solution = [math.nan, math.nan]
     if _closed_form_possible(levels):
-        with np.errstate(all="ignore"):
-            sigma = (np.log(a[0] - u) - np.log(a[1] - u)) / (ndtri(levels[0]) - ndtri(levels[1]))
-            solution = [np.log(a[0] - u) - sigma * ndtri(levels[0]), sigma]
+        solution = _lognormal_closed_form(levels, a, u)
     if _needs_fallback(solution):
         with np.errstate(all="ignore"):
             tmp = -1.0 + np.sqrt(1.0 + 2.0 * np.log((r_mean(a) - u) / _f(frequency.mean)))
@@ -396,10 +407,7 @@ def fit_negbin_weibull(table, frequency):
 
     solution = [math.nan, math.nan]
     if _closed_form_possible(levels):
-        with np.errstate(all="ignore"):
-            shape = np.log(np.log(1.0 - levels[0]) / np.log(1.0 - levels[1])) * 1.0 / np.log((a[0] - u) / (a[1] - u))
-            scale = (a[0] - u) / ((-np.log(1.0 - levels[0])) ** (1.0 / shape))
-        solution = [shape, scale]
+        solution = _weibull_closed_form(levels, a, u)
     if _needs_fallback(solution, check_all_negative=True):
         with np.errstate(all="ignore"):
             x = _optim(objective, [1.0, -r_mean(a) / np.log(0.1)])
@@ -423,11 +431,11 @@ def fit_negbin_pareto_rt(table, frequency):
     return [x[0], objective(x)], NELDER_MEAD
 
 
-def fit_negbin_gpd(table, frequency, as_r=False):
+def fit_negbin_gpd(table, frequency):
     """R fit.scenariosOEP.BinNeg.GPareto. Returns ([xi, sigma, error], method).
 
-    as_r=True reproduces R's 3-value starting point of the Nelder-Mead fallback (BUG-005);
-    otherwise the fallback starts from (log xi, sigma) = (-0.5, (mean(Loss) - u) / 10).
+    The Nelder-Mead fallback starts from (log xi, sigma) = (-0.5, (mean(Loss) - u) / 10), not from
+    R's 3-value vector (BUG-005).
     """
     u, a = table.threshold, table.amounts
     r, p = _f(frequency.r), _f(frequency.p)
@@ -452,8 +460,7 @@ def fit_negbin_gpd(table, frequency, as_r=False):
     if _closed_form_possible(levels):
         solution = _search_xi(u, a[0], levels[0], a[1], levels[1])
     if _needs_fallback(solution):
-        start = [-0.5, *(a / 10.0)] if as_r else [-0.5, (r_mean(a) - u) / 10.0]
-        x = _optim(objective, start)
+        x = _optim(objective, [-0.5, (r_mean(a) - u) / 10.0])
         error = objective(x)
         with np.errstate(all="ignore"):
             return [np.exp(x[0]), x[1], error], NELDER_MEAD
@@ -549,11 +556,6 @@ def calibrate_lob(lob, frequency):
 
 
 # ------------------------------------------------------------------------------- peril
-
-SCENARIO_GAP_TOLERANCE = 0.01      # warn when the chosen law misses a scenario loss by more than 1 %
-SCENARIOS_FILE = "Multiline_loss_scenarios.csv"
-DISTRIBUTIONS_FILE = "Distributions_LoB.csv"
-
 
 @dataclass
 class PerilCalibration:

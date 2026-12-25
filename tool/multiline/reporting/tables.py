@@ -12,7 +12,7 @@ Differences with R, on purpose:
     table, BUG-008);
   * the frequency table also gives the variance (R wrote the Negative Binomial parameters only);
   * the fitting errors of every LoB are kept (R's global file was overwritten by each LoB);
-  * no RData file (decision of the migration).
+  * no RData file.
 """
 
 import csv
@@ -25,6 +25,7 @@ import numpy as np
 from multiline.common.layout import (CATFILES_DIR, CORRELATIONS_TABLE, CURVES_TABLE, CUSTOM_TABLE, DOWNSIZING_TABLE,
                                      FITS_TABLE, FREQUENCY_TABLE, SCENARIOS_TABLE, SEVERITY_TABLE,
                                      STEC_TABLE, YOY_CHANGES_TABLE, YOY_TABLE, peril_details_dir, table_path)
+from multiline.common.model import REPORTED_RETURN_PERIODS
 from multiline.downsizing.backtest import (CATFILE_RETURN_PERIODS, catfile_curves, downsizing_backtest, full_size_stec,
                                            stec)
 from multiline.downsizing.catfile import CATFILE_KEY_COLUMNS, EVENT_ID_COLUMN, MODEL_ID, YEAR_COLUMN
@@ -32,7 +33,6 @@ from multiline.frequency.laws import NEGATIVE_BINOMIAL
 from multiline.inputs.checks import catfile_name
 from multiline.severity.laws import Custom
 from multiline.simulation.losses import CURVE_RETURN_PERIODS, TOTAL, curves
-from multiline.yoy.steps import REPORTED_RETURN_PERIODS
 
 
 # ------------------------------------------------------------------------------- number format
@@ -65,6 +65,7 @@ def _value(value):
 
 
 def write_csv(path, header, rows):
+    """Write a UTF-8 CSV table, creating its folder."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as handle:
@@ -77,7 +78,7 @@ def write_csv(path, header, rows):
 
 # ------------------------------------------------------------------------------- catfiles
 
-# Line ending of the catfiles: Windows (CRLF), as R wrote them on the entities' PCs (decision of 2026-12-22).
+# Line ending of the catfiles: Windows (CRLF), as R wrote them on the entities' PCs.
 # The other CSV files use the csv module default, also CRLF.
 CATFILE_EOL = "\r\n"
 
@@ -166,6 +167,7 @@ def custom_table_rows(calibration):
 
 
 def fitting_error_rows(calibration):
+    """Rows of the fitting table: each law tried for each LoB, its error and its rank among the fits that worked."""
     rows = []
     for lob in calibration.lobs.values():
         if not lob.fits:
@@ -205,9 +207,9 @@ CHART_POINTS = 200               # log-spaced points of the AEP / OEP curves (cu
 def chart_return_periods():
     """Return periods of the AEP / OEP curves of curves.csv and of the reports: about 130 integers from 1 to
     1,000, log spaced (CHART_POINTS before removing the duplicates), the return periods of the reports
-    (RP 200 included) and 2,000."""
+    (RP 200 and 2,000 included)."""
     grid = np.round(np.geomspace(1, 1000, CHART_POINTS)).astype(int)
-    return sorted({int(rp) for rp in grid} | set(REPORTED_RETURN_PERIODS) | {2000})
+    return sorted({int(rp) for rp in grid} | set(REPORTED_RETURN_PERIODS))
 
 
 def curve_rows(figures):

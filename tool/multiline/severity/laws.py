@@ -20,7 +20,7 @@ Laws (R source: 02_functions/0-DistributionS4.R):
     ParetoRightTruncated P(X > x) = ((u / x)^alpha - (u / T)^alpha) / (1 - (u / T)^alpha), u <= x <= T
     Custom               quantile = linear interpolation of a percentile table
 
-Differences with R, all on cases R got wrong or left undefined (tests DST-0xx):
+Differences with R, all on cases R got wrong or left undefined (tested in the validation archive):
     * GPD cdf is clipped to [0, 1] (R returned NaN beyond the upper bound when xi < 0 and
       negative values below the threshold).
     * GPD mean (xi >= 1) and variance (xi >= 1/2) are inf (R returned finite, sometimes
@@ -101,6 +101,7 @@ class SeverityDistribution:
 
 @dataclass(frozen=True)
 class Lognormal(SeverityDistribution):
+    """Lognormal law of the loss above the threshold."""
     threshold: float
     meanlog: float
     sdlog: float
@@ -144,6 +145,7 @@ class Lognormal(SeverityDistribution):
 
 @dataclass(frozen=True)
 class Weibull(SeverityDistribution):
+    """Weibull law of the loss above the threshold."""
     threshold: float
     shape: float
     scale: float
@@ -177,6 +179,7 @@ class Weibull(SeverityDistribution):
 
 @dataclass(frozen=True)
 class GeneralizedPareto(SeverityDistribution):
+    """Generalized Pareto law of the loss above the threshold."""
     threshold: float
     xi: float       # shape (R slot "ksi")
     sigma: float    # scale
@@ -220,6 +223,7 @@ class GeneralizedPareto(SeverityDistribution):
 
 @dataclass(frozen=True)
 class ParetoRightTruncated(SeverityDistribution):
+    """Pareto law from the threshold, truncated at the PML."""
     threshold: float
     pml: float
     alpha: float

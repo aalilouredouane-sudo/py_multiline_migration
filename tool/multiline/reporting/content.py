@@ -17,13 +17,12 @@ from pathlib import Path
 import numpy as np
 
 from multiline import __version__
-from multiline.common.model import SIMULATION_SEED
+from multiline.common.model import REPORTED_RETURN_PERIODS, SIMULATION_SEED
 from multiline.downsizing.backtest import CATFILE_RETURN_PERIODS
 from multiline.frequency.laws import minimum_return_period, peril_frequency, thin
 from multiline.inputs.checks import catfile_name, peril_status
 from multiline.reporting.tables import chart_return_periods
 from multiline.reporting.yoy_tables import yoy_report
-from multiline.yoy.steps import REPORTED_RETURN_PERIODS
 from multiline.severity.laws import Custom
 from multiline.severity.oep import oep_loss
 from multiline.simulation.losses import CURVE_RETURN_PERIODS, TOTAL

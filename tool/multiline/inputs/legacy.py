@@ -12,8 +12,9 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
+from multiline.common.layout import PARAMETERS_FILE
 from multiline.common.referential import REFERENTIAL, canonical_name
-from multiline.inputs.parameters import (FOLDER_KEY, PARAMETERS_FILE, PERIL_PARAMETER_SPECS, RUN_SETTING_SPECS,
+from multiline.inputs.parameters import (FOLDER_KEY, PERIL_PARAMETER_SPECS, RUN_SETTING_SPECS,
                                          build_parameters_workbook)
 
 

@@ -1,4 +1,10 @@
-"""Logging set-up: readable progress messages on the console, full detail in run.log."""
+"""Logging set-up: short progress messages on the console, full detail in run.log.
+
+What goes where:
+    console  INFO and above: one line per peril and per stage, warnings and errors.
+    run.log  DEBUG and above: the same plus the detail (each LoB fitted, each scenario backtest,
+             each year-on-year step), with the time of each message.
+"""
 
 import logging
 from pathlib import Path
@@ -16,6 +22,7 @@ class SafeStreamHandler(logging.StreamHandler):
     Windows console in cp1252 and a LoB name in another script): the character becomes '?'."""
 
     def format(self, record):
+        """Format the record; replace the characters the console encoding cannot show by '?'."""
         text = super().format(record)
         encoding = getattr(self.stream, "encoding", None)
         if encoding:
@@ -27,6 +34,15 @@ class SafeStreamHandler(logging.StreamHandler):
                 except LookupError:
                     pass
         return text
+
+
+class ConsoleFormatter(logging.Formatter):
+    """Progress messages (INFO) as they are; warnings and errors keep their level in front, so that
+    they stand out in the console."""
+
+    def format(self, record):
+        message = super().format(record)
+        return message if record.levelno == logging.INFO else f"{record.levelname:<7} {message}"
 
 
 def setup_logging(log_file=None):
@@ -41,7 +57,7 @@ def setup_logging(log_file=None):
 
     console = SafeStreamHandler()
     console.setLevel(logging.INFO)
-    console.setFormatter(logging.Formatter("%(levelname)-7s %(message)s"))
+    console.setFormatter(ConsoleFormatter("%(message)s"))
     console._multiline_handler = True
     logger.addHandler(console)
 
@@ -66,6 +82,6 @@ def close_logging():
 def log_issues(logger, title, log):
     """Errors then warnings of an IssueLog in the run log, each line prefixed by title."""
     for issue in log.errors:
-        logger.error(f"  {title}: {issue.describe()}")
+        logger.error(f"{title}: {issue.describe()}")
     for issue in log.warnings:
-        logger.warning(f"  {title}: {issue.describe()}")
+        logger.warning(f"{title}: {issue.describe()}")

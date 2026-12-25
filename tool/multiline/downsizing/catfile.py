@@ -18,6 +18,7 @@ class CatfileError(Exception):
 
 @dataclass
 class Catfile:
+    """Downsized event loss table written to the catfile."""
     lob_names: list            # catfile columns, order of the correlation matrix file
     years: int                 # catfile years
     kept_years: np.ndarray     # simulated year of each catfile year (1-based, increasing)

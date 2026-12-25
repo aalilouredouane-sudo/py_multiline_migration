@@ -25,9 +25,10 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from multiline import __version__
+from multiline.common.layout import (CORRELATION_FILE, CUSTOM_FILE, DISTRIBUTIONS_FILE, MAPPING_FILE,
+                                     MISS_FACTORS_FILE, SCENARIOS_FILE)
 from multiline.common.referential import FREE_PARAMETERS, REFERENTIAL
 
-PARAMETERS_FILE = "parameters.xlsx"
 README_SHEET = "Read me"
 RUN_SHEET = "Run"
 PERILS_SHEET = "Perils"
@@ -43,6 +44,7 @@ YES_NO = {"Yes": True, "No": False}
 
 @dataclass(frozen=True)
 class ParameterSpec:
+    """Definition of one parameter: workbook label, kind, allowed values and description."""
     key: str
     section: str
     label: str
@@ -94,8 +96,9 @@ PERIL_PARAMETER_SPECS = (
 
 # Examples shown in grey next to the cells to fill (never used as values)
 EXAMPLES = {
-    "folder": "AXA France/Marine", "entity": "AXA France", "peril": "Marine", "zone": "France", "currency": "EUR - Euro",
-    "amount_unit": "Units", "target_year": "2027", "frequency_mean": "0.25", "frequency_variance": "0.30",
+    "folder": "AXA France/Marine", "entity": "AXA France", "peril": "Marine", "zone": "France",
+    "currency": "EUR - Euro", "amount_unit": "Units", "target_year": "2027", "frequency_mean": "0.25",
+    "frequency_variance": "0.30",
     "first_event_id": "1", "last_event_id": "1,000,000",
     "run_name": "multiline_2027", "simulated_years": "1,000,000",
     "catfile_years": "50,000", "full_size_catfile": "No",
@@ -104,7 +107,8 @@ EXAMPLES = {
 }
 
 RUN_SETTING_SPECS = (
-    ParameterSpec("run_name", "RUN", "Run name", "text", "Start of the name of the run folder, created in the output folder given in the command.",
+    ParameterSpec("run_name", "RUN", "Run name", "text",
+                  "Start of the name of the run folder, created in the output folder given in the command.",
                   required=False, default="run"),
     ParameterSpec("simulated_years", "SIMULATION", "Simulated years", "int",
                   "Number of simulated years (full simulation).", unit="years", default=1_000_000,
@@ -173,7 +177,8 @@ def _nested_if(pairs, final):
 def _run_check_formula(spec, ref, list_ranges):
     if spec.kind == "computed":
         return ""
-    pairs = [(condition, f'"✖ {message.capitalize()}"') for condition, message in _failures(spec, ref, {}, list_ranges)]
+    pairs = [(condition, f'"✖ {message.capitalize()}"')
+             for condition, message in _failures(spec, ref, {}, list_ranges)]
     final = '"✔"'
     if spec.kind == "choice" and spec.key in FREE_PARAMETERS:
         final = f'IF(COUNTIF({list_ranges[spec.key]},{ref})>0,"✔","✔ (not in the list: used as is)")'
@@ -245,11 +250,12 @@ README = (
     ("note", "One parameters.xlsx at the root of the input folder: the run settings (sheet Run) and one row per "
              "peril folder (sheet Perils). The tool reads the sheets Run and Perils only."),
     ("section", "1. Fill the workbook"),
-    ("text", "Sheet Run: the run name, the output folder, the number of simulated and catfile years, the previous "
-             "year folders for the year-on-year analysis. Keep the defaults if unsure."),
+    ("text", "Sheet Run: the run name, the number of simulated and catfile years, the previous year folders for the "
+             "year-on-year analysis. Keep the defaults if unsure. The output folder is given in the command (part 3)."),
     ("text", "Sheet Perils: one row per peril folder: its folder (relative to the input folder), entity, peril, zone, "
              "currency, amount unit, target year, frequency and event IDs."),
-    ("text", "Until the status at the top of both sheets shows ✔: each row shows its first problem in its Check cell."),
+    ("text", "Until the status at the top of both sheets shows ✔: each row shows its first problem in its Check "
+             "cell."),
     ("section", "Colours and checks"),
     ("legend", "Yellow cell", "to fill (drop-down list when the cell has one)", _INPUT_FILL, None),
     ("legend", "Grey cell", "calculated, do not fill", _COMPUTED_FILL, None),
@@ -258,15 +264,15 @@ README = (
     ("legend", "✔", "the value is valid", _OK_FILL, _OK_FONT),
     ("legend", "✖", "to fix: the message says what is wrong", _KO_FILL, _KO_FONT),
     ("section", "2. Fill each peril folder (CSV files, any separator: , ; or tab)"),
-    ("file", "Multiline_miss_factors.csv", "LoBName, MissFactor: every LoB of the peril (this file marks a peril "
+    ("file", MISS_FACTORS_FILE, "LoBName, MissFactor: every LoB of the peril (this file marks a peril "
              "folder). A miss factor is the share of the peril events that do not hit the LoB."),
-    ("file", "Multiline_severity_correlation_matrix.csv", "correlation between the LoBs: LoB names in the first "
+    ("file", CORRELATION_FILE, "correlation between the LoBs: LoB names in the first "
              "row and the first column"),
-    ("file", "Multiline_loss_scenarios.csv", "LoBName, Threshold, RP1, Loss_RP1, RP2, Loss_RP2, Limit: the two "
+    ("file", SCENARIOS_FILE, "LoBName, Threshold, RP1, Loss_RP1, RP2, Loss_RP2, Limit: the two "
              "scenarios and the PML of each fitted LoB"),
-    ("file", "Distributions_LoB.csv", "LoBName, Distribution: the severity law of each fitted LoB"),
-    ("file", "Multiline_loss_custom.csv", "Percentile + one column per custom LoB (percentile table)"),
-    ("file", "LoB_mapping_previous_year.csv", "optional, year-on-year: LoB_previous_year, LoB (LoBs renamed since "
+    ("file", DISTRIBUTIONS_FILE, "LoBName, Distribution: the severity law of each fitted LoB"),
+    ("file", CUSTOM_FILE, "Percentile + one column per custom LoB (percentile table)"),
+    ("file", MAPPING_FILE, "optional, year-on-year: LoB_previous_year, LoB (LoBs renamed since "
              "the previous year)"),
     ("text", "Amounts are in the currency and the amount unit of the peril row. A LoB is either fitted (scenarios) "
              "or custom (table), never both. Keep the LoB names from one year to the next."),

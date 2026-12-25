@@ -30,8 +30,8 @@ from pathlib import Path
 TOOL_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOL_DIR))
 
-from multiline.inputs.parameters import (PARAMETERS_FILE, build_parameters_workbook,  # noqa: E402
-                                         read_parameters_values)
+from multiline.common.layout import PARAMETERS_FILE  # noqa: E402
+from multiline.inputs.parameters import build_parameters_workbook, read_parameters_values  # noqa: E402
 from multiline.run.orchestration import run  # noqa: E402
 
 EXAMPLE_DIR = TOOL_DIR.parent / "templates" / "example_inputs"    # inputs of the test

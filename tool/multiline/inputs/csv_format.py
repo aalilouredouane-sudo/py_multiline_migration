@@ -56,6 +56,8 @@ def _split(lines, separator):
 
 
 def detect_separator(lines):
+    """Return the first separator that splits every line into the same number (>= 2) of cells, and
+    the split rows."""
     for separator in SEPARATOR_CANDIDATES:
         rows = _split(lines, separator)
         widths = {len(row) for row in rows}
@@ -68,6 +70,7 @@ def detect_separator(lines):
 
 
 def detect_decimal(rows, separator):
+    """Return the decimal mark of the data cells."""
     if separator == ",":
         return "."
     # every data cell, first column included (e.g. the Percentile column of the custom table)

@@ -19,12 +19,12 @@ from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 
 from multiline import __version__
-from multiline.common.layout import (DECISION_LAWS_TABLE, DECISION_LOBS_TABLE, PROPOSED_INPUTS_DIR, table_path)
+from multiline.common.layout import (DECISION_LAWS_TABLE, DECISION_LOBS_TABLE, DISTRIBUTIONS_FILE, PROPOSED_INPUTS_DIR,
+                                     table_path)
 from multiline.decision.analysis import (COMPARED_LAWS, DEFAULT_LAW, KEY_RETURN_PERIOD, RETURN_PERIODS,
                                          SPREAD_LIMIT, TAIL_RETURN_PERIOD)
 from multiline.frequency.laws import minimum_return_period
 from multiline.inputs.checks import peril_status
-from multiline.inputs.reading import DISTRIBUTIONS_FILE
 from multiline.reporting.content import _inputs, describe_issue
 from multiline.reporting.excel import AMOUNT, HEADER_FILL, HEADER_FONT, NOTE_FONT, RATIO
 from multiline.reporting.html import _json, template
@@ -74,7 +74,8 @@ HOW_TO = [
     "Look first at the LoBs with flags (summary below), then at the curves of their card.",
     f"Copy proposed_inputs/<peril>/{DISTRIBUTIONS_FILE} into the peril folder of the inputs, or edit the "
     f"{DISTRIBUTIONS_FILE} of the inputs, and change a law where you have a reason to.",
-    "Run the model (python main.py <inputs> <outputs> calibration): the Calibration tab of report.html shows the law used.",
+    "Run the model (python main.py <inputs> <outputs> calibration): the Calibration tab of report.html shows the "
+    "law used.",
 ]
 
 
@@ -108,7 +109,8 @@ def _lob_content(advice):
     for law, view in advice.laws.items():
         lob["laws"].append({
             "law": law.value, "ok": view.ok, "reproduces": view.reproduces, "message": view.message,
-            "compared": law in COMPARED_LAWS, "current": law is advice.current_law, "proposed": law is advice.proposed_law,
+            "compared": law in COMPARED_LAWS, "current": law is advice.current_law,
+            "proposed": law is advice.proposed_law,
             "mean_event_loss": _number(view.mean_event_loss), "mean_annual_loss": _number(view.mean_annual_loss),
             "pml_return_period": None if not view.ok else ("inf" if math.isinf(view.pml_return_period)
                                                            else _number(view.pml_return_period)),
@@ -150,11 +152,12 @@ def lob_rows(content):
         for lob in peril.get("lobs", []):
             per = lob["events_per_exceedance"] or [None, None]
             yield [peril["entity"], peril["name"], lob["name"], "custom" if lob["custom"] else "scenarios",
-                   lob["frequency_mean"], per[0], per[1], lob["current"], lob["proposed"], "yes" if lob["changes"] else "no",
-                   lob["spread_key"], lob["spread_tail"], " ".join(lob["flags"])]
+                   lob["frequency_mean"], per[0], per[1], lob["current"], lob["proposed"],
+                   "yes" if lob["changes"] else "no", lob["spread_key"], lob["spread_tail"], " ".join(lob["flags"])]
 
 
 def law_rows(content):
+    """Yield one row per peril, LoB and law for the laws table."""
     for peril in content["perils"]:
         for lob in peril.get("lobs", []):
             for law in lob.get("laws", []):
@@ -212,6 +215,7 @@ def _sheet_table(ws, first_row, header, rows, formats):
 
 
 def write_workbook(path, content):
+    """Write the Decision Helper workbook."""
     workbook = Workbook()
     readme = workbook.active
     readme.title = "Read me"

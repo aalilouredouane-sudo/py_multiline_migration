@@ -24,12 +24,12 @@ def simulate_and_write(name, peril, calibration, settings, output_dir, log, logg
     problems go to details["yoy"] and details["yoy_log"], never to log.
     """
     result = simulate_peril(peril, calibration, settings.simulated_years)
-    logger.info(f"- {name}: {result.events:,} events in {result.seconds:.1f} s "
-                f"(copula factor: {result.copula_method})")
+    logger.debug(f"- {name}: {result.events:,} events in {result.seconds:.1f} s "
+                 f"(copula factor: {result.copula_method})")
     details = {"frequency": calibration.frequency, "events": result.events}
     backtest = scenario_backtest(peril, calibration, result)
-    for row in backtest:
-        logger.info(f"    {row.lob}: {describe_backtest(row)}")
+    for row in backtest:        # simulated against scenario losses, LoB by LoB: run.log only
+        logger.debug(f"    {row.lob}: {describe_backtest(row)}")
     check_backtest(backtest, result.years, log)
 
     parameters = peril.parameters
@@ -55,9 +55,10 @@ def simulate_and_write(name, peril, calibration, settings, output_dir, log, logg
     details["full_stec"] = figures.full_stec
     details["catfile"] = checks_catfile_name(parameters)
     mean, aep_200, stec_value = details["stec"][TOTAL]
-    logger.info(f"    catfile: {catfile.events:,} events in {catfile.years:,} years, event IDs "
-                f"{parameters.first_event_id:,} to {parameters.first_event_id + max(catfile.events, 1) - 1:,}; "
-                f"STEC {stec_value:,.0f} (AEP 200 {aep_200:,.0f} - mean {mean:,.0f})")
+    # The line of the peril in the console: its STEC (catfile); the catfile detail goes to run.log
+    logger.info(f"- {name}: STEC {stec_value:,.0f} (AEP 200 {aep_200:,.0f} - mean {mean:,.0f})")
+    logger.debug(f"    catfile: {catfile.events:,} events in {catfile.years:,} years, event IDs "
+                 f"{parameters.first_event_id:,} to {parameters.first_event_id + max(catfile.events, 1) - 1:,}")
     if previous is not None:
         del result      # memory: only the N catfile is needed (step 9)
         details["yoy"], details["yoy_log"] = year_on_year(name, previous, peril, settings, catfile, logger)
@@ -82,8 +83,11 @@ def year_on_year(name, previous, peril, settings, catfile, logger):
         yoy = None
     if yoy is not None:
         computed = [step.step.id for step in yoy.steps if step.computed]
-        logger.info(f"    year-on-year (previous year {previous.name}): {len(computed)} step(s) computed "
-                    f"({', '.join(computed)}) in {yoy.seconds:.1f} s; total STEC:")
+        # Console: the move of the STEC from the previous year to N; the table of the steps goes to run.log
+        first, last = yoy.steps[0].value(TOTAL, "stec"), yoy.steps[-1].value(TOTAL, "stec")
+        logger.info(f"    year-on-year: STEC previous year {first:,.0f} -> N {last:,.0f} ({last - first:+,.0f})")
+        logger.debug(f"    year-on-year (previous year {previous.name}): {len(computed)} step(s) computed "
+                     f"({', '.join(computed)}) in {yoy.seconds:.1f} s; total STEC:")
         before = None
         for step in yoy.steps:
             value = step.value(TOTAL, "stec")
@@ -91,7 +95,8 @@ def year_on_year(name, previous, peril, settings, catfile, logger):
             what = "; ".join(describe_change(change) for change in step.changes[:3])
             if len(step.changes) > 3:
                 what += f"; +{len(step.changes) - 3} more"
-            logger.info(f"      {step.step.id:<3}{step.step.name:<16}{value:>18,.0f}{effect}" + (f"  {what}" if what else ""))
+            line = f"      {step.step.id:<3}{step.step.name:<16}{value:>18,.0f}{effect}"
+            logger.debug(line + (f"  {what}" if what else ""))
             before = value
     log_issues(logger, f"{name}: year-on-year", yoy_log)
     return yoy, yoy_log

@@ -20,18 +20,19 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from multiline.common.issues import IssueLog
-from multiline.common.layout import CATFILES_DIR, SNAPSHOT_DIR, STEC_TABLE, table_path
+from multiline.common.layout import (CATFILES_DIR, MAPPING_FILE, MISS_FACTORS_FILE, PARAMETERS_FILE, SNAPSHOT_DIR,
+                                     STEC_TABLE, table_path)
 from multiline.common.model import Scenario
 from multiline.downsizing.catfile import CATFILE_KEY_COLUMNS
 from multiline.inputs.checks import catfile_name
 from multiline.inputs.csv_format import CsvFormatError, read_csv_table
-from multiline.inputs.reading import find_peril_dirs, load_perils, read_parameters, read_run_settings
+from multiline.inputs.reading import (find_peril_dirs, load_perils, normalise_header, read_parameters,
+                                      read_run_settings)
 
-MAPPING_FILE = "LoB_mapping_previous_year.csv"
 MAPPING_COLUMNS = {"previous": ("lobpreviousyear", "previouslob", "lobn1"), "current": ("lob", "lobname")}
 PREVIOUS_YEAR = "previous year"
-RUN_SHEET_CELL = "parameters.xlsx (sheet Run) - cell 'Previous year input folder'"
-OUTPUTS_CELL = "parameters.xlsx (sheet Run) - cell 'Previous year output folder'"
+RUN_SHEET_CELL = f"{PARAMETERS_FILE} (sheet Run) - cell 'Previous year input folder'"
+OUTPUTS_CELL = f"{PARAMETERS_FILE} (sheet Run) - cell 'Previous year output folder'"
 CATFILE_HEADER = tuple(column.upper() for column in CATFILE_KEY_COLUMNS)   # compared in upper case
 CONVERT_HINT = ("convert the folder once to the current format: "
                 "python convert_r_inputs.py <previous year folder> <new folder> (in the tool folder)")
@@ -58,6 +59,7 @@ class PreviousYearPeril:
 
 @dataclass
 class PreviousYearInputs:
+    """Inputs read from the previous year folder, matched with the N perils."""
     folder: Path = None
     settings: object = None                              # RunSettings of the previous year
     perils: dict = field(default_factory=dict)          # N peril name -> PreviousYearPeril
@@ -122,7 +124,8 @@ def catfile_header(path):
     except OSError:
         return None
     cells = [cell.strip().strip('"') for cell in line.strip().split(",")]
-    return tuple(cells[3:]) if tuple(cell.upper() for cell in cells[:3]) == CATFILE_HEADER and len(cells) > 3 else None
+    is_catfile = len(cells) > 3 and tuple(cell.upper() for cell in cells[:3]) == CATFILE_HEADER
+    return tuple(cells[3:]) if is_catfile else None
 
 
 def find_published(result, settings):
@@ -192,24 +195,24 @@ def _read_folder(result, inputs_dir):
     workbook_log = IssueLog()
     workbook = read_parameters(folder, workbook_log)
     if workbook is not None and not workbook.found:
-        log.error("YOY-FOLDER", "the previous year folder has no parameters.xlsx (legacy format?)", RUN_SHEET_CELL,
-                  hint=CONVERT_HINT)
+        log.error("YOY-FOLDER", f"the previous year folder has no {PARAMETERS_FILE} (legacy format?)",
+                  RUN_SHEET_CELL, hint=CONVERT_HINT)
         return False
     previous_settings = read_run_settings(folder, workbook_log, workbook) if workbook is not None else None
-    _copy_issues(workbook_log, log, "previous year parameters.xlsx")
+    _copy_issues(workbook_log, log, f"previous year {PARAMETERS_FILE}")
     if workbook is None or previous_settings is None:
-        log.error("YOY-FOLDER", "the parameters.xlsx of the previous year folder cannot be read", RUN_SHEET_CELL,
-                  hint="fix the previous year parameters.xlsx (errors above)")
+        log.error("YOY-FOLDER", f"the {PARAMETERS_FILE} of the previous year folder cannot be read", RUN_SHEET_CELL,
+                  hint=f"fix the previous year {PARAMETERS_FILE} (errors above)")
         return False
     result.settings = previous_settings
     peril_dirs = find_peril_dirs(folder)
     if not peril_dirs:
         log.error("YOY-FOLDER", f"no peril folder found in the previous year folder {folder}", RUN_SHEET_CELL,
-                  hint="a peril folder holds Multiline_miss_factors.csv and is listed in the Perils sheet")
+                  hint=f"a peril folder holds {MISS_FACTORS_FILE} and is listed in the Perils sheet")
         return False
     sheet_log = IssueLog()
     result.previous = load_perils(folder, peril_dirs, previous_settings, workbook, sheet_log)
-    _copy_issues(sheet_log, log, "previous year parameters.xlsx", errors_as_warnings=True)
+    _copy_issues(sheet_log, log, f"previous year {PARAMETERS_FILE}", errors_as_warnings=True)
     return True
 
 
@@ -247,7 +250,8 @@ def match_perils(perils, previous, logs, run_log):
             continue
         found = candidates.get(_key(peril), [])
         if len(found) > 1:
-            found = [other for other in found if previous[other][0].parameters.zone_code == peril.parameters.zone_code]
+            zone = peril.parameters.zone_code
+            found = [other for other in found if previous[other][0].parameters.zone_code == zone]
         if len(found) == 1:
             matches[name] = found[0]
         elif not found:
@@ -330,7 +334,7 @@ def read_lob_mapping(current, previous, log):
     except (CsvFormatError, OSError) as error:
         log.error("YOY-MAPPING", f"cannot read the file ({error})", MAPPING_FILE)
         return None
-    found = {"".join(ch for ch in str(column).lower() if ch.isalnum()): column for column in table.columns}
+    found = {normalise_header(column): column for column in table.columns}
     columns = {}
     for key, spellings in MAPPING_COLUMNS.items():
         columns[key] = next((found[s] for s in spellings if s in found), None)

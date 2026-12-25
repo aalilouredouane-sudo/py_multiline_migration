@@ -10,7 +10,7 @@ Input folder layout:
         ├── Multiline_loss_scenarios.csv + Distributions_LoB.csv   (scenario LoBs)
         └── Multiline_loss_custom.csv                               (custom LoBs)
 
-In a decision helper run (decision_helper=True), Distributions_LoB.csv is optional: the law of each
+In a decision helper run (default_law given), Distributions_LoB.csv is optional: the law of each
 scenario LoB is the default law of the decision helper (multiline.decision.analysis), the laws of the
 file, when it exists, are kept apart as the current choice of the entity (PerilInputs.current_laws) and
 a problem of the file is a warning, not an error (the file is what the decision helper helps to fill).
@@ -31,20 +31,16 @@ import numpy as np
 import pandas as pd
 
 from multiline.common.issues import IssueLog
-from multiline.common.layout import SNAPSHOT_DIR
+from multiline.common.layout import (CORRELATION_FILE, CUSTOM_FILE, DISTRIBUTIONS_FILE, MISS_FACTORS_FILE,
+                                     PARAMETERS_FILE, SCENARIOS_FILE, SNAPSHOT_DIR)
 from multiline.common.model import (LobInputs, PerilInputs, PerilParameters, RunSettings, Scenario, SeverityLaw,
                                     parse_severity_law)
 from multiline.common.referential import FREE_PARAMETERS, REFERENTIAL, canonical_name, free_code, resolve_code
 from multiline.inputs.checks import check_peril, check_run_inputs
 from multiline.inputs.csv_format import CsvFormatError, parse_number, read_csv_table
-from multiline.inputs.parameters import (FOLDER_KEY, PARAMETERS_FILE, PERILS_SHEET, PERIL_PARAMETER_SPECS,
+from multiline.inputs.parameters import (FOLDER_KEY, PERILS_SHEET, PERIL_PARAMETER_SPECS,
                                          RUN_SETTING_SPECS, RUN_SHEET, read_parameters_workbook)
 
-MISS_FACTORS_FILE = "Multiline_miss_factors.csv"
-CORRELATION_FILE = "Multiline_severity_correlation_matrix.csv"
-SCENARIOS_FILE = "Multiline_loss_scenarios.csv"
-DISTRIBUTIONS_FILE = "Distributions_LoB.csv"
-CUSTOM_FILE = "Multiline_loss_custom.csv"
 
 # canonical column -> accepted header spellings (compared in lower case, without spaces/underscores)
 SCENARIO_COLUMNS = {
@@ -316,13 +312,14 @@ def _read_table(raw_peril, file, log, required=True):
     return table, csv_format
 
 
-def _normalise_header(text):
+def normalise_header(text):
+    """Column header compared without case, spaces, underscores or punctuation ("Loss_RP1" -> "lossrp1")."""
     return "".join(ch for ch in str(text).lower() if ch.isalnum())
 
 
 def _map_columns(table, expected, file, log):
     """Rename the columns to their canonical names; None if a required column is missing."""
-    found = {_normalise_header(column): column for column in table.columns}
+    found = {normalise_header(column): column for column in table.columns}
     renames, missing = {}, []
     for canonical, spellings in expected.items():
         match = next((found[s] for s in spellings if s in found), None)
@@ -366,6 +363,7 @@ def _rows_by_lob(table, file, log):
 
 
 def read_miss_factors(raw_peril, log):
+    """Read the miss factor of each LoB."""
     loaded = _read_table(raw_peril, MISS_FACTORS_FILE, log)
     if loaded is None:
         return
@@ -376,10 +374,12 @@ def read_miss_factors(raw_peril, log):
     raw_peril.miss_factors = {}
     for line, lob, row in _rows_by_lob(table, MISS_FACTORS_FILE, log):
         # invalid values are kept as None so that the LoB still counts in the consistency checks
-        raw_peril.miss_factors[lob] = _number(row["miss_factor"], csv_format, MISS_FACTORS_FILE, f"line {line} ({lob})", log)
+        raw_peril.miss_factors[lob] = _number(row["miss_factor"], csv_format, MISS_FACTORS_FILE,
+                                              f"line {line} ({lob})", log)
 
 
 def read_correlation(raw_peril, log):
+    """Read the correlation matrix (first column and first line: LoB names)."""
     loaded = _read_table(raw_peril, CORRELATION_FILE, log)
     if loaded is None:
         return
@@ -389,18 +389,21 @@ def read_correlation(raw_peril, log):
     values = np.full((len(row_labels), len(column_labels)), np.nan)
     for i, row_label in enumerate(row_labels):
         for j, column_label in enumerate(column_labels):
-            number = _number(table.iat[i, j + 1], csv_format, CORRELATION_FILE, f"row {row_label}, column {column_label}", log)
+            number = _number(table.iat[i, j + 1], csv_format, CORRELATION_FILE,
+                             f"row {row_label}, column {column_label}", log)
             if number is not None:
                 values[i, j] = number
     for labels, axis in ((row_labels, "row"), (column_labels, "column")):
         duplicates = sorted({label for label in labels if labels.count(label) > 1})
         if duplicates:
-            log.error("CHK-DUPLICATE-LOB", f"LoB(s) {', '.join(duplicates)} appear in more than one {axis}", CORRELATION_FILE)
+            log.error("CHK-DUPLICATE-LOB", f"LoB(s) {', '.join(duplicates)} appear in more than one {axis}",
+                      CORRELATION_FILE)
             return
     raw_peril.correlation = pd.DataFrame(values, index=row_labels, columns=column_labels)
 
 
 def read_scenarios(raw_peril, log):
+    """Read the scenario of each scenario LoB (optional file); invalid cells become None."""
     loaded = _read_table(raw_peril, SCENARIOS_FILE, log, required=False)
     if loaded is None:
         return
@@ -419,6 +422,7 @@ def read_scenarios(raw_peril, log):
 
 
 def read_distributions(raw_peril, log, required=True):
+    """Read the severity law name of each scenario LoB."""
     loaded = _read_table(raw_peril, DISTRIBUTIONS_FILE, log, required=required and raw_peril.scenarios is not None)
     if loaded is None:
         return
@@ -430,13 +434,15 @@ def read_distributions(raw_peril, log, required=True):
 
 
 def read_custom(raw_peril, log):
+    """Read the custom loss table: Percentile column, then one loss column per custom LoB (optional file)."""
     loaded = _read_table(raw_peril, CUSTOM_FILE, log, required=False)
     if loaded is None:
         return
     table, csv_format = loaded
-    headers = [_normalise_header(column) for column in table.columns]
+    headers = [normalise_header(column) for column in table.columns]
     if "percentile" not in headers:
-        log.error("CHK-COLUMNS", "missing column: Percentile", CUSTOM_FILE, hint="first column: Percentile, then one column per LoB")
+        log.error("CHK-COLUMNS", "missing column: Percentile", CUSTOM_FILE,
+                  hint="first column: Percentile, then one column per LoB")
         return
     percentile_column = table.columns[headers.index("percentile")]
     lob_columns = [column for column in table.columns if column != percentile_column]

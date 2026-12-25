@@ -5,10 +5,10 @@ Codes are used in output file names (e.g. the ReMetrica catfile
 
 The lists come from the R tool (PS6_multiline_main_eframe_Local.R, "Rewrite the
 variables in the desired format"), with these changes:
-  * entities: only the 12 entities kept by the migration decision of 2026-12-20, with
+  * entities: only the 12 entities kept by the migration, with
     three new codes: AXA Direct Japan DJP -> ADJ, AXA Direct Korea DRK -> ADK,
     AXA XL XLC -> XL;
-  * perils: new list of 19 perils (decision of 2026-12-20); the R names
+  * perils: new list of 19 perils; the R names
     "Health-PA-WC" and "Terror" stay accepted (Health HE, Terrorism TE);
   * zones: countries of the kept entities + WORLDWIDE + United States;
   * currencies: currencies of the kept entities + USD (AXA XL);
@@ -99,7 +99,7 @@ LEGACY_ALIASES = {
 }
 
 # Parameters whose list is only a suggestion: any value is accepted and, when it is not in
-# the list, used as its own code (decision of 2026-12-20: the user is free to choose).
+# the list, used as its own code (the user is free to choose).
 FREE_PARAMETERS = frozenset({"entity", "zone", "currency"})
 
 # Parameter -> allowed names (dict name -> code)

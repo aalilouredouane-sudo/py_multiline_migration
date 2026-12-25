@@ -97,7 +97,7 @@ def simulate_perils(names, perils, calibrations, settings, output_dir, logger, w
     workers = workers if workers is not None else worker_count(names, perils, settings, previous=previous)
     results = {}
     if workers > 1:
-        logger.info(f"  {workers} perils at a time ({os.cpu_count()} processors)")
+        logger.debug(f"  {workers} perils at a time ({os.cpu_count()} processors)")
         order = sorted(names, key=lambda name: -peril_memory(perils[name][0], settings, name in previous))
         try:
             with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn")) as pool:
@@ -108,7 +108,7 @@ def simulate_perils(names, perils, calibrations, settings, output_dir, logger, w
                     _replay(name, results[name], perils, logger)
         except BrokenProcessPool:
             logger.debug("Worker process stopped", exc_info=True)
-            logger.warning("  a worker process stopped (not enough memory?): the remaining perils are "
+            logger.warning("a worker process stopped (not enough memory?): the remaining perils are "
                            "simulated one at a time")
     for name in names:
         if name not in results:

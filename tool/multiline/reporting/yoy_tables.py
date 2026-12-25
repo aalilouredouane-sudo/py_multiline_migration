@@ -12,9 +12,10 @@ recomputed figure to the N figure (checked at run time, yoy.check_sum).
 import math
 
 from multiline.common.layout import YOY_CHANGES_TABLE, YOY_TABLE
+from multiline.common.model import REPORTED_RETURN_PERIODS
 from multiline.reporting.tables import r_number
 from multiline.simulation.losses import TOTAL
-from multiline.yoy.steps import INDICATORS, PUBLISHED, REPORTED_RETURN_PERIODS, STEPS
+from multiline.yoy.steps import INDICATORS, PUBLISHED, STEPS
 
 # Steps whose LoB figures carry Monte Carlo noise: removing, adding or re-correlating LoBs changes the
 # correlated draws of the other LoBs (Cholesky factor, docs/limitations.md). Read them on the total.

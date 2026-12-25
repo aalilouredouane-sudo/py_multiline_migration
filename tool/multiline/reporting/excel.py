@@ -58,6 +58,7 @@ class _Sheet:
         self.row = 2
 
     def cell(self, row, column, value, number_format=None, font=None, fill=None, wrap=False):
+        """Write one cell with its format."""
         cell = self.ws.cell(row=row, column=column, value=value)
         if number_format:
             cell.number_format = number_format
@@ -194,7 +195,8 @@ def _report_sheet(ws, report):
                 f"variance {frequency.get('variance', 0):g}")
     sheet.row += 1
     sheet.title(f"Lines of business ({currency})")
-    sheet.table(["LoB", "Law", "Threshold", "RP1", "Loss RP1", "RP2", "Loss RP2", "PML", "Miss factor", "LoB frequency"],
+    sheet.table(["LoB", "Law", "Threshold", "RP1", "Loss RP1", "RP2", "Loss RP2", "PML", "Miss factor",
+                 "LoB frequency"],
                 [[lob["name"], lob["law"], lob["threshold"], lob["rp1"], lob["loss1"], lob["rp2"], lob["loss2"],
                   lob["pml"], lob["miss_factor"], lob["frequency"]] for lob in report["lob_inputs"]],
                 [None, None, AMOUNT, "0.##", AMOUNT, "0.##", AMOUNT, AMOUNT, RATIO, "0.00000"])
@@ -302,8 +304,8 @@ def _yoy_data_sheet(ws, yoy, unit):
     for key, name in YOY_FIGURES:
         sheet.title(name)
         start = sheet.table(["Step", "Name"] + ["Total" if c == TOTAL else c for c in columns],
-                            [[step["id"], step["name"]] + [_millions(step["figures"].get(c, {}).get(key)) for c in columns]
-                             for step in steps],
+                            [[step["id"], step["name"]]
+                             + [_millions(step["figures"].get(c, {}).get(key)) for c in columns] for step in steps],
                             [None, None] + [MILLIONS] * len(columns))
         ranges[key] = f"'{YOY_DATA_SHEET}'!${first}${start}:${last}${start + len(steps) - 1}"
         header = header or f"'{YOY_DATA_SHEET}'!${first}${start - 1}:${last}${start - 1}"
@@ -373,8 +375,8 @@ def _yoy_sheet(ws, report, data_ranges):
         figure_cell = _selector(ws, sheet.row + 1, "Figure", "STEC",
                                 '"' + ",".join(name for _, name in YOY_FIGURES) + '"')
         sheet.row += 2
-        sheet.note("Choose the line of business (or Total) and the figure in the drop-down lists of the yellow cells: the waterfall follows "
-                   f"(figures of every step and column: sheet {YOY_DATA_SHEET}).")
+        sheet.note("Choose the line of business (or Total) and the figure in the drop-down lists of the yellow "
+                   f"cells: the waterfall follows (figures of every step and column: sheet {YOY_DATA_SHEET}).")
         sheet.row += 1
         sheet.title(f"Waterfall from N-1 to N of the chosen line of business and figure ({unit})")
         bars = yoy["waterfall"]

@@ -34,6 +34,7 @@ def sequential_sums(values, starts):
 
 @dataclass
 class SimulationResult:
+    """Simulated event losses of every LoB, with the simulated year of each event."""
     lob_names: list
     years: int
     event_years: np.ndarray          # year of each event (1 to years), increasing
@@ -59,7 +60,8 @@ class SimulationResult:
     def annual(self):
         """(AEP sample, OEP sample): (years, 1 + LoBs) arrays, total in column 0."""
         if not self._annual:
-            values = np.column_stack([self.total, self.losses]) if self.events else np.zeros((0, 1 + len(self.lob_names)))
+            columns = 1 + len(self.lob_names)
+            values = np.column_stack([self.total, self.losses]) if self.events else np.zeros((0, columns))
             aep = np.zeros((self.years, values.shape[1]))
             oep = np.zeros((self.years, values.shape[1]))
             if self.events:

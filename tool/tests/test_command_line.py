@@ -37,9 +37,9 @@ sys.path.insert(0, str(TOOL_DIR))
 
 import main  # noqa: E402
 from multiline.common.issues import IssueLog  # noqa: E402
-from multiline.common.layout import DECISION_REPORT_FILE, DECISION_RUN_SUFFIX  # noqa: E402
+from multiline.common.layout import DECISION_REPORT_FILE, DECISION_RUN_SUFFIX, PARAMETERS_FILE  # noqa: E402
 from multiline.common.model import RunSettings  # noqa: E402
-from multiline.inputs.parameters import PARAMETERS_FILE, RUN_SHEET  # noqa: E402
+from multiline.inputs.parameters import RUN_SHEET  # noqa: E402
 from multiline.inputs.reading import read_parameters, read_run_settings  # noqa: E402
 from multiline.run.orchestration import (CALIBRATION, DECISION_HELPER, MODES, resolve_output_dir,  # noqa: E402
                                          run, run_folder)

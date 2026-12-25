@@ -70,7 +70,8 @@ def html_peril(peril, report_return_periods):
     peril = {key: value for key, value in peril.items() if key not in EXCEL_ONLY}
     if "curves" in peril:
         rps = peril["chart_return_periods"]
-        kept = [i for i, rp in enumerate(rps) if i % CURVE_STEP == 0 or rp in report_return_periods or i == len(rps) - 1]
+        kept = [i for i, rp in enumerate(rps)
+                if i % CURVE_STEP == 0 or rp in report_return_periods or i == len(rps) - 1]
         peril["chart_return_periods"] = [rps[i] for i in kept]
         peril["curves"] = {column: {name: _rounded([values[i] for i in kept]) for name, values in curves.items()}
                            for column, curves in peril["curves"].items()}
@@ -82,6 +83,7 @@ def html_peril(peril, report_return_periods):
 
 
 def write_html_report(path, run_report):
+    """Write report.html: the template with the run figures embedded as JSON."""
     path = Path(path)
     run_report = {**run_report, "perils": [html_peril(peril, run_report["report_return_periods"])
                                            for peril in run_report["perils"]]}

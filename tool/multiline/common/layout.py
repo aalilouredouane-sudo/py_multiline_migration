@@ -1,4 +1,4 @@
-"""Layout of a run folder: names of the files and folders the run writes.
+"""Names of the files of the input folder, and layout of a run folder (files and folders the run writes).
 
 <outputs>/<run>_<date>/      (calibration run: python main.py <inputs> <outputs> calibration)
     report.html                        report of the run
@@ -35,6 +35,18 @@ Decision helper run (python main.py <inputs> <outputs> decision-helper), <output
 Every table of details/ starts with the columns entity and peril.
 """
 
+# ---------------------------------------------------------------------------------- input folder
+# Names of the input files, defined here only (every module imports them from here).
+PARAMETERS_FILE = "parameters.xlsx"                                 # at the root of the input folder
+# In each peril folder:
+MISS_FACTORS_FILE = "Multiline_miss_factors.csv"                    # marks a peril folder
+CORRELATION_FILE = "Multiline_severity_correlation_matrix.csv"
+SCENARIOS_FILE = "Multiline_loss_scenarios.csv"
+DISTRIBUTIONS_FILE = "Distributions_LoB.csv"
+CUSTOM_FILE = "Multiline_loss_custom.csv"                           # optional
+MAPPING_FILE = "LoB_mapping_previous_year.csv"                      # optional, year-on-year
+
+# ------------------------------------------------------------------------------------ run folder
 SNAPSHOT_DIR = "inputs_snapshot"        # copy of the input folder in a run folder (not read as perils)
 REPORT_FILE = "report.html"
 ENTITY_REPORTS_DIR = "reports"           # one report.html per entity (runs of several entities)

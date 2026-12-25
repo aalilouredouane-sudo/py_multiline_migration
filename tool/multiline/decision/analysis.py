@@ -44,11 +44,11 @@ import numpy as np
 from scipy.integrate import quad
 
 from multiline.common.issues import IssueLog
-from multiline.common.model import SeverityLaw
+from multiline.common.layout import DISTRIBUTIONS_FILE, SCENARIOS_FILE
+from multiline.common.model import REPORTED_RETURN_PERIODS, SeverityLaw
 from multiline.frequency.laws import peril_frequency, thin
 from multiline.severity.fitting import FITTED_LAWS, fit_law, reproduces_scenarios
 from multiline.severity.oep import oep_loss, oep_return_period
-from multiline.yoy.steps import REPORTED_RETURN_PERIODS
 
 DEFAULT_LAW = SeverityLaw.LOGNORMAL
 COMPARED_LAWS = (SeverityLaw.LOGNORMAL, SeverityLaw.WEIBULL, SeverityLaw.GPD)   # the two-parameter laws
@@ -57,8 +57,6 @@ TAIL_RETURN_PERIOD = 1000
 SPREAD_LIMIT = 0.10          # DH-LAW-MATTERS when the compared laws differ by more at RP 200
 LOW_RETURN_PERIODS = (2, 3)  # low return periods, kept in the tables (empty below the smallest RP of the LoB)
 RETURN_PERIODS = LOW_RETURN_PERIODS + tuple(REPORTED_RETURN_PERIODS)
-DISTRIBUTIONS_FILE = "Distributions_LoB.csv"
-SCENARIOS_FILE = "Multiline_loss_scenarios.csv"
 
 
 @dataclass
@@ -79,6 +77,7 @@ class LawView:
 
 @dataclass
 class LobAdvice:
+    """Decision Helper result for one LoB: the fit of every law and the proposed law."""
     name: str
     custom: bool
     miss_factor: float
@@ -95,7 +94,8 @@ class LobAdvice:
     @property
     def changes(self):
         """The proposed law differs from the current one (a method effect in the year-on-year analysis)."""
-        return self.proposed_law is not None and self.current_law is not None and self.proposed_law is not self.current_law
+        return (self.proposed_law is not None and self.current_law is not None
+                and self.proposed_law is not self.current_law)
 
 
 @dataclass

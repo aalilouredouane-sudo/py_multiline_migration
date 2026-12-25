@@ -33,12 +33,13 @@ sys.path.insert(0, str(TOOL_DIR))
 
 from multiline.common.issues import IssueLog  # noqa: E402
 from multiline.common.layout import (CHECKS_FILE, DECISION_EXCEL_FILE, DECISION_LAWS_TABLE,  # noqa: E402
-                                     DECISION_LOBS_TABLE, DECISION_REPORT_FILE, PROPOSED_INPUTS_DIR, table_path)
+                                     DECISION_LOBS_TABLE, DECISION_REPORT_FILE, DISTRIBUTIONS_FILE,
+                                     PROPOSED_INPUTS_DIR, table_path)
 from multiline.common.model import LobInputs, Scenario, SeverityLaw  # noqa: E402
 from multiline.decision.analysis import (COMPARED_LAWS, DEFAULT_LAW, KEY_RETURN_PERIOD, RETURN_PERIODS,  # noqa: E402
                                          advise_lob, advise_peril, capped_mean)
 from multiline.frequency.laws import peril_frequency, thin  # noqa: E402
-from multiline.inputs.reading import (DISTRIBUTIONS_FILE, RawPeril, find_peril_dirs,  # noqa: E402
+from multiline.inputs.reading import (RawPeril, find_peril_dirs,  # noqa: E402
                                       load_perils, read_distributions, read_parameters,
                                       read_run_settings)
 from multiline.reporting.html import ASSETS_DIR, template  # noqa: E402

@@ -22,6 +22,7 @@ NEGATIVE_BINOMIAL = "Negative Binomial"
 
 @dataclass(frozen=True)
 class FrequencyModel:
+    """Annual number of events: Poisson or Negative Binomial, with its mean and variance."""
     distribution: str
     mean: float
     variance: float
